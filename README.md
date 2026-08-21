@@ -6,7 +6,7 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 
 ## Coverage
 
-**8 modules · 26 chapters · 26 live benches · 52 lecture SVGs · 78 code listings**
+**8 modules · 27 chapters · 27 live benches · 54 lecture SVGs · 81 code listings**
 
 | Module | Code | Chapters |
 |---|---|---|
@@ -15,7 +15,7 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 | III · Fieldbus & Industrial | FB | Modbus RTU · Modbus TCP & the polling budget · CAN & CANopen |
 | IV · The Network Stack | NW | encapsulation & MTU · TCP/UDP · TLS/DTLS & certificates · WebRTC & NAT traversal · QUIC & HTTP/3 |
 | V · IoT Application Protocols | IOT | MQTT basics (pub/sub, QoS) · retain/will/session/MQTT 5 · CoAP/HTTP/WebSocket |
-| VI · Radio & LPWAN | RF | BLE & GATT · LoRaWAN & NB-IoT · Zigbee/Thread/Matter |
+| VI · Radio & LPWAN | RF | BLE & GATT · LoRaWAN & NB-IoT · Zigbee/Thread/Matter · Bluetooth Mesh (managed flooding) |
 | VII · Data Formats & RPC | DT | JSON/CBOR/Protobuf · REST/gRPC/HTTP2 · time (NTP/PTP) |
 | VIII · Engineering the Protocol | EN | retry/idempotency/backpressure · debugging by layer · designing your own protocol |
 

@@ -1458,6 +1458,205 @@ int main(int argc, char **argv)
   ],
 };
 
+/* ============ RF4 · pr27 — Bluetooth Mesh ============ */
+CODE.pr27 = {
+  note: {
+    zh: "三段代码分三个高度。C(Zephyr)是设备固件的真实样子:定义元素和模型(Generic OnOff)、实现开关命令的处理、并声明这台设备是不是中继、是不是低功耗节点——蓝牙 Mesh 的一切都从这张模型表长出来。Shell(BlueZ 的 mesh-cfgclient)是从一台 Linux 网关做配网和配置:把设备加进网络、绑定应用密钥、打开它的中继功能、设定它发布到哪个组、订阅哪个组——这就是「一个开关点亮一组灯」在运维层面的全部。Python 是本章那个受控泛洪算法本身:BFS 泛洪 + TTL 递减 + 消息缓存去重,几十行就能复现报文台里覆盖率和广播次数的取舍,让你亲手调 TTL 看广播风暴。记住:泛洪的「受控」全在消息缓存那一行 if 上。",
+    en: "Three listings at three altitudes. C (Zephyr) is what device firmware really looks like: define elements and models (Generic OnOff), implement the on/off command handler, and declare whether this device is a relay and whether it is a low-power node — everything in Bluetooth Mesh grows out of that model table. Shell (BlueZ's mesh-cfgclient) is provisioning and configuration from a Linux gateway: add a device to the network, bind an app key, turn on its relay feature, set which group it publishes to and which it subscribes to — this is the whole of 'one switch lights a group' at the operations layer. Python is the managed-flooding algorithm of this chapter itself: a BFS flood with TTL decrement and message-cache dedup, reproducing in a few dozen lines the coverage-versus-broadcasts trade from the bench so you can turn the TTL up and watch a broadcast storm. Remember: the 'managed' in flooding lives entirely in that one message-cache `if`.",
+  },
+  tabs: [
+    {
+      lang: "C (Zephyr)", k: "c", file: "mesh_onoff.c",
+      run: "west build -b nrf52840dk_nrf52840 && west flash",
+      src: String.raw`#include <zephyr/bluetooth/mesh.h>
+
+/* A Bluetooth Mesh node is a set of ELEMENTS, each holding MODELS. This one
+   is a light: a Generic OnOff Server. Everything else — relaying, keys,
+   addressing — hangs off this table. */
+
+static struct bt_mesh_cfg_srv cfg_srv = {
+    /* These flags decide what the device does in the network. RELAY is the
+       whole subject of this chapter: a relay rebroadcasts every mesh message
+       it hears (bounded by TTL and the message cache the stack keeps for you). */
+    .relay        = BT_MESH_RELAY_ENABLED,      /* rebroadcast for others   */
+    .beacon       = BT_MESH_BEACON_ENABLED,
+    .default_ttl  = 5,                          /* hop budget for our own msgs */
+    .frnd         = BT_MESH_FRIEND_ENABLED,     /* be a Friend to sleepy nodes */
+    /* A battery light would instead set:
+         .relay = BT_MESH_RELAY_NOT_SUPPORTED,  // never relay: it must sleep
+       and enable Low Power mode, polling a Friend for its messages.        */
+};
+
+static bool onoff_state;
+
+/* Called when a Generic OnOff SET arrives — from a switch that published to
+   a group this element subscribes to. The switch does not address US; it
+   addresses the GROUP, and we subscribed. That is the pub/sub model. */
+static int gen_onoff_set(struct bt_mesh_model *model,
+                         struct bt_mesh_msg_ctx *ctx,
+                         struct net_buf_simple *buf)
+{
+    onoff_state = net_buf_simple_pull_u8(buf);
+    set_relay_gpio(onoff_state);                /* actually switch the light */
+    return 0;
+}
+
+static const struct bt_mesh_model_op gen_onoff_op[] = {
+    { BT_MESH_MODEL_OP_2(0x82, 0x02), BT_MESH_LEN_MIN(2), gen_onoff_set },
+    BT_MESH_MODEL_OP_END,
+};
+
+/* publication context: where THIS model sends its own status messages */
+BT_MESH_MODEL_PUB_DEFINE(onoff_pub, NULL, 2 + 1);
+
+static struct bt_mesh_model models[] = {
+    BT_MESH_MODEL_CFG_SRV(&cfg_srv),
+    BT_MESH_MODEL(BT_MESH_MODEL_ID_GEN_ONOFF_SRV, gen_onoff_op, &onoff_pub, NULL),
+};
+
+static struct bt_mesh_elem elements[] = {
+    BT_MESH_ELEM(0, models, BT_MESH_MODEL_NONE),
+};
+
+static const struct bt_mesh_comp comp = {
+    .cid = 0xFFFF,                               /* your company id */
+    .elem = elements,
+    .elem_count = ARRAY_SIZE(elements),
+};
+
+/* Provisioning brings this device INTO a network: it receives a NetKey (so it
+   can relay) and, later, an AppKey bound to its models (so it can act). The
+   NetKey alone lets it forward messages it cannot decrypt — two-layer keys. */
+static const struct bt_mesh_prov prov = {
+    .uuid = dev_uuid,
+    .output_size = 4,
+    .output_actions = BT_MESH_DISPLAY_NUMBER,
+    .output_number = output_number_cb,
+};
+
+void main(void)
+{
+    bt_enable(NULL);
+    bt_mesh_init(&prov, &comp);
+    /* Advertising bearer: mesh messages ARE BLE advertising packets, so any
+       BLE radio can join — no dedicated 802.15.4 hardware like Thread. */
+    bt_mesh_prov_enable(BT_MESH_PROV_ADV | BT_MESH_PROV_GATT);
+}`,
+    },
+    {
+      lang: "Shell", k: "sh", file: "provision.sh",
+      run: "bluetoothctl / mesh-cfgclient (BlueZ 5.5x with bluetooth-meshd)",
+      src: String.raw`#!/usr/bin/env bash
+# Provision and configure a Bluetooth Mesh network from a Linux gateway using
+# BlueZ's mesh-cfgclient. This is "one switch lights a group" as operations.
+
+# --- start the mesh daemon and the config client -------------------------
+sudo systemctl start bluetooth-mesh          # bluetooth-meshd
+mesh-cfgclient <<'SESSION'
+
+# 1. create a network (mints the first NetKey — the key that lets nodes relay)
+create
+
+# 2. discover unprovisioned devices advertising to join, then bring one in.
+#    Provisioning hands the device the NetKey and a unicast address.
+discover-unprovisioned on
+provision 00112233445566778899AABBCCDDEEFF    # the device UUID from discovery
+
+# --- now configure the node we just added (unicast addr 0x00aa) ----------
+target 00aa
+
+# 3. add an AppKey and BIND it to the node's models. The NetKey relays; the
+#    AppKey is what actually lets the model act. Two-layer security.
+appkey-add 0
+bind 0 0 1000                                 # element 0, appkey 0, OnOff Server
+
+# 4. turn ON the relay feature: this node will now rebroadcast for others.
+#    A battery node would leave this OFF and enable Low Power instead.
+config-relay-set 1 3                          # relay on, 3 retransmits
+
+# 5. pub/sub wiring — the heart of Bluetooth Mesh addressing.
+#    A SWITCH publishes to a GROUP address; every LIGHT subscribes to it.
+#    Nobody addresses anybody directly.
+sub-add 00aa c000 1000                        # this light SUBSCRIBES to group 0xC000
+
+# on the switch node (say 0x00ab):
+target 00ab
+pub-set 00ab c000 0 5 0 1000                  # PUBLISH to group 0xC000, ttl 5
+SESSION
+
+# --- verify the message actually floods ----------------------------------
+# btmon shows the mesh advertising packets on air. You will see the SAME
+# message rebroadcast by several relays — that is managed flooding, visible.
+sudo btmon | grep -A2 "Mesh Message"`,
+    },
+    {
+      lang: "Python", k: "py", file: "flooding.py",
+      run: "python flooding.py   # the managed-flooding algorithm of this chapter",
+      src: String.raw`import random, math
+
+# The core of Bluetooth Mesh in ~40 lines: managed flooding on a random
+# topology. No routing tables anywhere. This reproduces the bench: change
+# TTL and the message cache and watch coverage and total broadcasts move.
+
+def build(n, relay_pct, radius, seed=4):
+    rng = random.Random(seed)
+    pts = [(8, 50, True)] + [
+        (rng.random() * 100, rng.random() * 100, rng.random() * 100 < relay_pct)
+        for _ in range(n - 1)
+    ]
+    adj = [[] for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            if math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) <= radius:
+                adj[i].append(j); adj[j].append(i)
+    return pts, adj
+
+def flood(pts, adj, ttl, cache=True, src=0):
+    n = len(pts)
+    received = [False] * n
+    relayed  = [False] * n            # the MESSAGE CACHE: relayed this msg already?
+    broadcasts = 0
+    received[src] = True
+    queue = [(src, ttl)]              # (node, remaining ttl)
+
+    while queue:
+        node, t = queue.pop(0)
+        broadcasts += 1               # this node performs one broadcast
+        for nb in adj[node]:
+            received[nb] = True
+            is_relay = pts[nb][2]
+            if is_relay and t - 1 > 0:
+                # THE one line that makes flooding "managed": with the cache,
+                # a relay forwards a given message exactly once. Without it,
+                # it re-forwards every time it hears the message -> a storm.
+                if not cache or not relayed[nb]:
+                    relayed[nb] = True
+                    queue.append((nb, t - 1))
+    return received, broadcasts
+
+if __name__ == "__main__":
+    pts, adj = build(n=50, relay_pct=60, radius=26)
+    dest = max(range(1, len(pts)), key=lambda i: math.hypot(pts[i][0] - 8, pts[i][1] - 50))
+
+    for cache in (True, False):
+        recv, casts = flood(pts, adj, ttl=5, cache=cache)
+        coverage = sum(recv) / len(pts)
+        print("cache=%-5s  coverage=%3.0f%%  reached_light=%-5s  broadcasts=%d"
+              % (cache, coverage * 100, recv[dest], casts))
+    # Typical output: turning the cache OFF multiplies broadcasts many times
+    # over for the SAME coverage — the broadcast storm the cache prevents.
+
+    print("\nTTL sweep (cache on):")
+    for ttl in range(1, 8):
+        recv, casts = flood(pts, adj, ttl=ttl, cache=True)
+        print("  ttl=%d  coverage=%3.0f%%  reached_light=%s"
+              % (ttl, sum(recv) / len(pts) * 100, recv[dest]))
+    # Too small a TTL cannot reach the far light; the right TTL follows the
+    # network diameter, not a big round guess.`,
+    },
+  ],
+};
+
 /* ============ NW5 · pr26 — QUIC & HTTP/3 ============ */
 CODE.pr26 = {
   note: {

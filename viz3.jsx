@@ -800,6 +800,170 @@ const MeshLabViz = () => {
   );
 };
 
+/* =========================================================
+   RF4 · pr27 — btMeshLab: managed flooding vs routing
+   ========================================================= */
+const BtMeshLabViz = () => {
+  const L = useL();
+  const [nodes, setNodes] = React.useState(50);
+  const [relayPct, setRelayPct] = React.useState(60);
+  const [ttl, setTtl] = React.useState(5);
+  const [range, setRange] = React.useState(26);
+  const [cache, setCache] = React.useState(true);
+  const [seed, setSeed] = React.useState(4);
+
+  const sim = React.useMemo(() => {
+    const r = rng(seed * 7919 + 17);
+    const pts = Array.from({ length: nodes }, (_, i) => ({
+      x: i === 0 ? 8 : r() * 100, y: i === 0 ? 50 : r() * 100,
+      relay: i === 0 ? true : r() * 100 < relayPct,
+    }));
+    // destination = the node farthest from the source (a light across the building)
+    let dest = 1, dmax = -1;
+    for (let i = 1; i < nodes; i++) {
+      const d = Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y);
+      if (d > dmax) { dmax = d; dest = i; }
+    }
+    const adj = pts.map(() => []);
+    for (let i = 0; i < nodes; i++)
+      for (let j = i + 1; j < nodes; j++)
+        if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) <= range) { adj[i].push(j); adj[j].push(i); }
+
+    // managed flooding: source broadcasts with TTL; a relay rebroadcasts what
+    // it receives (once if cache on, otherwise every time) until TTL hits 0.
+    const received = new Array(nodes).fill(false);
+    const recvCount = new Array(nodes).fill(0);
+    const relayed = new Array(nodes).fill(0);
+    const hopOf = new Array(nodes).fill(-1);
+    let transmissions = 0, guard = 0;
+    // queue of broadcasts: {node, ttl}
+    const q = [{ node: 0, ttl }];
+    received[0] = true; hopOf[0] = 0;
+    while (q.length && guard++ < 200000) {
+      const { node, ttl: t } = q.shift();
+      // this node performs a broadcast
+      transmissions++;
+      relayed[node]++;
+      for (const nb of adj[node]) {
+        recvCount[nb]++;
+        if (!received[nb]) { received[nb] = true; hopOf[nb] = (hopOf[node] >= 0 ? hopOf[node] : 0) + 1; }
+        // neighbour relays onward if it is a relay, ttl allows, and (cache) it
+        // has not already relayed this message
+        if (pts[nb].relay && t - 1 > 0) {
+          if (!cache || relayed[nb] === 0) {
+            // avoid enqueuing the same node many times under cache
+            q.push({ node: nb, ttl: t - 1 });
+            if (cache) relayed[nb] = -1;   // reserve; will be set to 1 when it broadcasts
+          }
+        }
+      }
+    }
+    // fix reserved marks
+    for (let i = 0; i < nodes; i++) if (relayed[i] < 0) relayed[i] = 0;
+
+    const covered = received.filter(Boolean).length;
+    const redundancy = recvCount.reduce((s, v) => s + v, 0) / Math.max(1, covered);
+
+    // routing comparison: shortest path (BFS) source->dest, cost = hop count
+    const dist = new Array(nodes).fill(-1); dist[0] = 0;
+    const bq = [0];
+    while (bq.length) { const u = bq.shift(); for (const v of adj[u]) if (dist[v] < 0) { dist[v] = dist[u] + 1; bq.push(v); } }
+    const routeHops = dist[dest];
+
+    return { pts, adj, dest, received, recvCount, transmissions, covered, redundancy, hopToDest: hopOf[dest], routeHops };
+  }, [nodes, relayPct, ttl, range, cache, seed]);
+
+  const coverage = sim.covered / nodes;
+  const destReached = sim.received[sim.dest];
+  const perNode = sim.transmissions / nodes;
+  const storm = !cache || sim.transmissions > nodes * 4;
+
+  return (
+    <div>
+      <VizHead idx="RF4" title={L("蓝牙 Mesh 台:受控泛洪,而不是路由", "Bluetooth Mesh bench: managed flooding, not routing")} />
+      <div className="viz-ctrl">
+        <Slider label={L("节点数", "Nodes")} min={12} max={120} value={nodes} onChange={setNodes} />
+        <Slider label={L("中继节点比例", "Relay nodes")} min={10} max={100} value={relayPct} onChange={setRelayPct} unit="%" />
+        <Slider label={L("TTL(生存跳数)", "TTL (hop budget)")} min={1} max={10} value={ttl} onChange={setTtl} />
+        <Slider label={L("单跳覆盖半径", "Radio range")} min={12} max={50} value={range} onChange={setRange} unit="%" />
+        <Toggle label={L("消息缓存(防重复转发)", "Message cache (no re-relay)")} value={cache} onChange={setCache} />
+        <Slider label={L("拓扑随机种子", "Topology seed")} min={1} max={12} value={seed} onChange={setSeed} />
+      </div>
+
+      <div className="pr-kpi-grid" style={{ marginTop: 14 }}>
+        <Kpi label={L("覆盖率", "Coverage")} value={pct1(coverage)} tone={coverage < 0.9 ? "acc" : "ok"}
+          hint={L(`${sim.covered} / ${nodes} 个节点收到`, `${sim.covered} / ${nodes} nodes received`)} />
+        <Kpi label={L("到达那盏灯", "Reached the light")} value={destReached ? L("是", "yes") : L("否", "NO")} tone={destReached ? "ok" : "acc"}
+          hint={destReached ? L(`${sim.hopToDest} 跳`, `${sim.hopToDest} hops`) : L("TTL 太小或网络分裂", "TTL too small or partitioned")} />
+        <Kpi label={L("总广播次数", "Total broadcasts")} value={big(sim.transmissions)} tone={storm ? "acc" : ""}
+          hint={L(`每节点 ${nf(perNode, 1)} 次`, `${nf(perNode, 1)} per node`)} />
+        <Kpi label={L("冗余(平均听到几次)", "Redundancy (heard on average)")} value={nf(sim.redundancy, 1)} unit="×"
+          tone={sim.redundancy > 6 ? "acc" : sim.redundancy > 3 ? "warn" : "ok"} hint={L("泛洪的代价 = 惊动多少收音机", "the cost of flooding = radios woken")} />
+        <Kpi label={L("换成路由需要", "Routing would cost")} value={sim.routeHops > 0 ? `${sim.routeHops}` : "—"} unit={sim.routeHops > 0 ? L(" 次转发", " hops") : ""}
+          tone="" hint={L(`但要维护 ${nodes} 条路由表项`, `but needs ${nodes} routing-table entries`)} />
+        <Kpi label={L("广播风暴", "Broadcast storm")} value={storm ? L("有风险", "at risk") : L("受控", "controlled")} tone={storm ? "acc" : "ok"}
+          hint={cache ? L("缓存已开", "cache on") : L("缓存关闭 → 无限重转", "cache off → endless re-relay")} />
+      </div>
+
+      <div className="pr-grid2" style={{ marginTop: 14 }}>
+        <div>
+          <Label>{L("泛洪拓扑(方块=开关,星=目标灯,实心=中继)", "Flood topology (square = switch, star = target light, filled = relay)")}</Label>
+          <div className="pr-topo-wrap" style={{ marginTop: 6 }}>
+            <svg className="pr-topo-svg" viewBox="0 0 220 160">
+              {sim.pts.map((p, i) => sim.adj[i].filter((j) => j > i).map((j) => {
+                const both = sim.received[i] && sim.received[j];
+                return <line key={`${i}-${j}`} x1={10 + p.x * 2} y1={10 + p.y * 1.4} x2={10 + sim.pts[j].x * 2} y2={10 + sim.pts[j].y * 1.4}
+                  stroke={both ? "var(--accent)" : "var(--hairline)"} strokeWidth={both ? 0.5 : 0.4} strokeOpacity={both ? 0.5 : 1} />;
+              }))}
+              {sim.pts.map((p, i) => {
+                const rec = sim.received[i];
+                const col = i === 0 ? C_ACC : i === sim.dest ? C_PURP : !rec ? C_BAD : p.relay ? C_PRI : C_MUT;
+                if (i === 0) return <rect key={i} x={10 + p.x * 2 - 4} y={10 + p.y * 1.4 - 4} width="8" height="8" fill={C_ACC} />;
+                if (i === sim.dest) return <polygon key={i} points={`${10 + p.x * 2},${10 + p.y * 1.4 - 5} ${10 + p.x * 2 + 2},${10 + p.y * 1.4 + 4} ${10 + p.x * 2 - 4},${10 + p.y * 1.4 - 1} ${10 + p.x * 2 + 4},${10 + p.y * 1.4 - 1} ${10 + p.x * 2 - 2},${10 + p.y * 1.4 + 4}`} fill={rec ? C_PURP : C_BAD} />;
+                return <circle key={i} cx={10 + p.x * 2} cy={10 + p.y * 1.4} r={p.relay ? 3 : 2.2}
+                  fill={p.relay ? col : "var(--bg)"} stroke={col} strokeWidth="1.1" />;
+              })}
+            </svg>
+          </div>
+          <div className="pr-note">{!destReached
+            ? L("那盏灯没收到:要么 TTL 太小(消息在到达它之前跳数耗尽),要么它周围没有中继(网络分裂)。泛洪不需要路由表,但需要足够密的中继和足够大的 TTL。",
+              "The light did not receive: either the TTL is too small (the message ran out of hops before reaching it) or there is no relay near it (a partition). Flooding needs no routing table, but it needs relays dense enough and a TTL large enough.")
+            : L(`消息泛洪了 ${sim.covered} 个节点、共 ${sim.transmissions} 次广播才到达那盏灯。注意:没有任何节点知道「灯在哪」或「该往哪转」——它们只是把收到的消息再广播一遍。`,
+              `The message flooded ${sim.covered} nodes over ${sim.transmissions} broadcasts to reach the light. Note: no node knows where the light is or which way to forward — each simply rebroadcasts what it received.`)}</div>
+        </div>
+        <div>
+          <Label>{L("泛洪 vs 路由:同一件事的两种代价", "Flooding vs routing: two costs for one job")}</Label>
+          <table className="pr-table" style={{ marginTop: 6 }}>
+            <thead><tr><th></th><th>{L("受控泛洪(蓝牙 Mesh)", "Managed flooding (BT Mesh)")}</th><th>{L("路由(Zigbee/Thread)", "Routing (Zigbee/Thread)")}</th></tr></thead>
+            <tbody>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("每条消息广播", "broadcasts / message")}</td><td className="neg">{big(sim.transmissions)}</td><td className="pos">{sim.routeHops > 0 ? sim.routeHops : "—"}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("每节点状态", "state per node")}</td><td className="pos" style={{ textAlign: "left" }}>{L("一个小缓存", "a small cache")}</td><td className="neg" style={{ textAlign: "left" }}>{L("一张路由表", "a routing table")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("一个节点挂掉", "a node dies")}</td><td className="pos" style={{ textAlign: "left" }}>{L("自动绕过,无需收敛", "routed around, no reconverge")}</td><td style={{ textAlign: "left" }}>{L("要重新收敛路由", "routes must reconverge")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("新节点加入", "a node joins")}</td><td className="pos" style={{ textAlign: "left" }}>{L("直接开始转发", "just starts relaying")}</td><td style={{ textAlign: "left" }}>{L("要更新路由", "routes must update")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("承载", "bearer")}</td><td className="pos" style={{ textAlign: "left" }}>{L("BLE 广播,任何 BLE 芯片", "BLE advertising, any BLE chip")}</td><td style={{ textAlign: "left" }}>{L("专用 802.15.4 无线", "dedicated 802.15.4 radio")}</td></tr>
+            </tbody>
+          </table>
+          <div className="pr-note">{L(
+            "这就是蓝牙 Mesh 的取舍:它用广播次数(功耗、空口占用)换来了零路由状态、天生自愈、和「任何 BLE 芯片都能加入」。对一栋楼里几千盏灯——它们都插着电、不在乎多广播几次、但你绝不想维护几千张路由表——这个取舍非常划算。",
+            "This is the Bluetooth Mesh trade: it spends broadcasts (power, airtime) to buy zero routing state, self-healing by construction, and 'any BLE chip can join'. For thousands of lights in a building — all mains-powered, indifferent to a few extra broadcasts, and where you never want to maintain thousands of routing tables — the trade is a bargain.")}</div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <Note mark="①">{L(
+          "把 TTL 从 5 调到 2:远处的灯收不到了(覆盖率掉下来)。TTL 是「消息最多能跳几次」,它防止消息在网里永远飘荡,但设太小就够不到网络的远端。设太大又浪费——所以 TTL 要按网络直径来定,而不是拍脑袋给个大数。",
+          "Drop the TTL from 5 to 2: the distant light stops receiving (coverage falls). The TTL is 'how many hops a message may take', preventing it from drifting forever — but set too small it cannot reach the far end of the network. Set too large it wastes — so the TTL is chosen from the network diameter, not picked as a big round number.")}</Note>
+        <Note mark="②">{L(
+          "关掉消息缓存:总广播次数暴涨,广播风暴出现。没有缓存,一个中继每次收到同一条消息都会再转发一遍,消息在网里反复回荡,直到 TTL 耗尽——而这期间它惊动了成百上千次收音机。消息缓存(每个节点记住最近转发过什么、不重复转发)是受控泛洪能用的前提,「受控」二字全在这里。",
+          "Turn the message cache off: total broadcasts explode and a broadcast storm appears. Without the cache, a relay re-forwards the same message every time it hears it, the message echoes around the network until the TTL runs out — waking hundreds or thousands of radios in the meantime. The message cache (each node remembering what it recently relayed and not repeating it) is the precondition for managed flooding to be usable; the 'managed' lives entirely here.")}</Note>
+        <Note mark="③" tone="acc">{L(
+          "把中继比例调到 20%:覆盖率掉下来,甚至那盏灯收不到——网络分裂了。这看起来和 RF3 的路由网状网结论一样(节点太少覆盖不到),但原因不同:这里不是「没有路径」,而是「泛洪的涟漪断了」。而低功耗节点(LPN)从不当中继、只靠一个常供电的友节点替它缓存消息,所以电池设备在蓝牙 Mesh 里也是终端而非中继——这一点和 RF3 是一致的:能转发的,必须常供电。",
+          "Set the relay ratio to 20%: coverage falls and even the light may not receive — the network partitions. This looks like the RF3 routing-mesh conclusion (too few nodes, no coverage), but the cause differs: here it is not 'no path' but 'the flood's ripple broke'. And a low-power node never relays, relying on a mains-powered friend to cache its messages — so a battery device in Bluetooth Mesh is an endpoint, not a relay, exactly as in RF3: whatever forwards must be mains-powered.")}</Note>
+      </div>
+    </div>
+  );
+};
+
 window.__PR_VIZ_3 = {
   mqttLab: MqttLabViz,
   mqttStateLab: MqttStateLabViz,
@@ -807,4 +971,5 @@ window.__PR_VIZ_3 = {
   bleLab: BleLabViz,
   loraLab: LoraLabViz,
   meshLab: MeshLabViz,
+  btMeshLab: BtMeshLabViz,
 };

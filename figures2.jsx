@@ -643,3 +643,59 @@ FIGN["pr26-hol"] = ({ idx }) => {
     </FigFrame>
   );
 };
+
+/* =========================================================
+   RF4 · pr27 — managed flooding vs routing; roles & keys
+   ========================================================= */
+FIGN["pr27-flood"] = ({ idx }) => {
+  const L = useL();
+  // left: routing picks one path; right: flooding ripples everywhere
+  const nodesL = [[40, 60], [80, 40], [80, 90], [120, 55], [160, 75], [200, 55]];
+  const path = [[40, 60], [80, 40], [120, 55], [160, 75], [200, 55]];
+  const nodesR = [[350, 60], [390, 40], [390, 90], [430, 55], [470, 75], [510, 55], [470, 35], [430, 100]];
+  return (
+    <FigFrame h={218} idx={idx}
+      cap={L("同一件事,两种做法。左:路由(Zigbee/Thread)——每个节点查路由表,消息沿一条选定的路径走,省广播,但每个节点要维护一张表,节点变化时还要重新收敛。右:受控泛洪(蓝牙 Mesh)——没有路由表,每个中继收到就再广播一遍,消息像涟漪铺满全网。多花了广播次数,换来零路由状态、天生自愈、和「任何 BLE 芯片都能加入」。",
+        "One job, two ways. Left: routing (Zigbee/Thread) — each node consults a routing table and the message follows a chosen path, sparing broadcasts but requiring every node to keep a table and to reconverge when nodes change. Right: managed flooding (Bluetooth Mesh) — no routing table, every relay rebroadcasts what it receives, and the message spreads like a ripple. It spends broadcasts to buy zero routing state, self-healing by construction, and 'any BLE chip can join'.")}>
+      <FT x={16} y={24} c="tt">{L("路由 vs 受控泛洪", "routing versus managed flooding")}</FT>
+      <FT x={40} y={48} c="tp">{L("路由:一条选定的路径", "routing: one chosen path")}</FT>
+      {nodesL.map((n, i) => <circle key={i} cx={n[0]} cy={n[1] + 20} r="5" className="fp" fillOpacity={path.some((p) => p[0] === n[0] && p[1] === n[1]) ? 1 : 0.3} />)}
+      {path.slice(0, -1).map((p, i) => <line key={i} x1={p[0]} y1={p[1] + 20} x2={path[i + 1][0]} y2={path[i + 1][1] + 20} className="ln p" />)}
+      <FT x={40} y={175} c="tn">{L("每节点一张路由表;节点挂了要重新收敛", "a routing table per node; a dead node forces reconvergence")}</FT>
+
+      <line x1={320} x2={320} y1={40} y2={180} className="ln f" />
+      <FT x={350} y={48} c="ta">{L("泛洪:每个中继都再广播", "flooding: every relay rebroadcasts")}</FT>
+      {nodesR.map((n, i) => nodesR.filter((m, j) => j !== i && Math.hypot(m[0] - n[0], m[1] - n[1]) < 55).map((m, j) => (
+        <line key={`${i}-${j}`} x1={n[0]} y1={n[1] + 20} x2={m[0]} y2={m[1] + 20} className="ln a d" strokeOpacity="0.4" />
+      )))}
+      {nodesR.map((n, i) => i === 0
+        ? <rect key={i} x={n[0] - 4} y={n[1] + 16} width="8" height="8" className="fa" />
+        : <circle key={i} cx={n[0]} cy={n[1] + 20} r="4" className="fa" fillOpacity="0.85" />)}
+      <FT x={350} y={175} c="tn">{L("每节点一个小缓存;节点挂了自动绕过", "a small cache per node; a dead node is routed around")}</FT>
+    </FigFrame>
+  );
+};
+
+FIGN["pr27-roles"] = ({ idx }) => {
+  const L = useL();
+  return (
+    <FigFrame h={244} idx={idx}
+      cap={L("蓝牙 Mesh 的两件独特设计。上:节点角色。中继节点负责再广播;低功耗节点(LPN)从不转发、大部分时间睡觉,靠一个常供电的友节点(Friend)替它缓存消息、等它醒来一次性取走——这是电池设备在泛洪网里活下去的办法;代理节点用 GATT 连接给手机开一扇门。下:两层密钥。网络密钥(NetKey)让中继能验证并转发消息、却读不懂内容;应用密钥(AppKey)才能解出真正的负载。于是「转发」和「读懂」被彻底分开——一盏灯能帮忙转发一条它无权执行的调光命令。",
+        "Two designs unique to Bluetooth Mesh. Top: node roles. A relay rebroadcasts; a low-power node (LPN) never forwards and sleeps most of the time, relying on a mains-powered friend to cache its messages and hand them over when it briefly wakes — how a battery device survives in a flooding network; a proxy node opens a GATT door for a phone. Bottom: two-layer keys. The network key (NetKey) lets a relay authenticate and forward a message without being able to read its content; only the application key (AppKey) decrypts the real payload. So 'forwarding' and 'understanding' are cleanly separated — a light can relay a dimming command it has no right to execute.")}>
+      <FT x={16} y={24} c="tt">{L("节点角色 与 两层密钥", "node roles and two-layer keys")}</FT>
+      <FB x={40} y={48} w={120} h={40} k="p" t={L("中继节点", "relay node")} s={L("再广播", "rebroadcasts")} tc="tk" />
+      <FB x={172} y={48} w={120} h={40} k="" t={L("低功耗节点 LPN", "low-power node")} s={L("睡觉,不转发", "sleeps, no relay")} tc="tk" />
+      <FB x={304} y={48} w={120} h={40} k="a" t={L("友节点 Friend", "friend node")} s={L("替 LPN 缓存", "caches for the LPN")} tc="tk" />
+      <FB x={436} y={48} w={120} h={40} k="" t={L("代理节点", "proxy node")} s={L("给手机开 GATT", "GATT door for a phone")} tc="tk" />
+      <FAP d="M232,90 L360,90" k="a" dash />
+      <FT x={296} y={104} c="ta" a="middle">{L("LPN 醒来时向友节点取消息", "LPN wakes and polls its friend")}</FT>
+
+      <line x1={40} x2={620} y1={124} y2={124} className="ln f" />
+      <FBytes x={60} y={150} w={90} h={30} bytes={[L("网络头", "net hdr"), L("应用负载", "app payload")]} k={(i) => i === 0 ? "p" : "a"} />
+      <FT x={60} y={200} c="tp">{L("↑ NetKey:中继能验证+转发,读不懂", "↑ NetKey: a relay authenticates + forwards, cannot read")}</FT>
+      <FT x={60} y={220} c="ta">{L("↑ AppKey:只有目标设备能解出真正的命令", "↑ AppKey: only the target device decrypts the real command")}</FT>
+      <FT x={360} y={165} c="ts" w={260}>{L("发布订阅寻址:单播(一台设备)、组(一批灯)、虚拟地址(标签)。开关发布到一个组,订阅这个组的灯全亮。",
+        "Publish/subscribe addressing: unicast (one device), group (a set of lights), virtual (a label). A switch publishes to a group and every light subscribed to it turns on.")}</FT>
+    </FigFrame>
+  );
+};

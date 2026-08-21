@@ -869,6 +869,195 @@ const TlsLabViz = () => {
   );
 };
 
+/* =========================================================
+   NW4 · pr25 — iceLab: NAT traversal, STUN/TURN/ICE
+   ========================================================= */
+const NAT_TYPES = [
+  { v: 0, zh: "公网", en: "Public", note: { zh: "无 NAT,直接可达", en: "no NAT, directly reachable" } },
+  { v: 1, zh: "全锥型", en: "Full cone", note: { zh: "映射固定,任何人可回连", en: "fixed mapping, anyone may reply" } },
+  { v: 2, zh: "限制锥型", en: "Restricted", note: { zh: "映射固定,但只收先发过的 IP", en: "fixed mapping, only IPs you first contacted" } },
+  { v: 3, zh: "端口限制锥", en: "Port-restr.", note: { zh: "映射固定,只收先发过的 IP:端口", en: "fixed mapping, only the IP:port you first contacted" } },
+  { v: 4, zh: "对称型", en: "Symmetric", note: { zh: "每个目标一个新端口——打洞的克星", en: "a new port per destination — the killer of hole punching" } },
+];
+// Direct hole-punch feasibility by NAT-type pair.
+// returns "direct" | "hard" | "relay"
+function holePunch(a, b) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  if (lo <= 1) return "direct";        // public or full-cone on either side always works
+  if (hi <= 3) return "direct";        // any two cone types hole-punch: each opens its own mapping
+  if (lo === 4) return "relay";        // symmetric × symmetric
+  if (lo === 3) return "relay";        // symmetric × port-restricted: port prediction fails
+  return "hard";                       // symmetric × restricted-cone: possible, unreliable
+}
+const IceLabViz = () => {
+  const L = useL();
+  const [natA, setNatA] = React.useState(3);
+  const [natB, setNatB] = React.useState(4);
+  const [stun, setStun] = React.useState(true);
+  const [turn, setTurn] = React.useState(true);
+  const [directRtt, setDirectRtt] = React.useState(28);
+  const [turnRtt, setTurnRtt] = React.useState(70);
+  const [mediaKbps, setMediaKbps] = React.useState(1500);
+
+  const punch = holePunch(natA, natB);
+  const needsRelay = punch === "relay";
+  const unreliable = punch === "hard";
+  // resolve the outcome given what infrastructure is available
+  let outcome, path, latency, egress;
+  if (!needsRelay && (natA <= 0 || natB <= 0 || stun)) {
+    outcome = unreliable ? "direct-hard" : "direct";
+    path = L("对等端直连(P2P)", "peer-to-peer, direct");
+    latency = directRtt;
+    egress = 0;
+  } else if (turn) {
+    outcome = "relay";
+    path = L("经 TURN 中继", "via the TURN relay");
+    latency = turnRtt;
+    egress = mediaKbps;
+  } else {
+    outcome = "failed";
+    path = L("连接失败", "connection failed");
+    latency = 0;
+    egress = 0;
+  }
+
+  // candidate lists ICE would gather for each peer
+  const candidates = (nat) => {
+    const c = [{ t: "host", d: L("本地地址", "local address"), k: "" }];
+    if (stun && nat > 0) c.push({ t: "srflx", d: L("STUN 反射地址", "STUN-reflexive"), k: "p" });
+    if (turn) c.push({ t: "relay", d: L("TURN 中继地址", "TURN-relayed"), k: "a" });
+    return c;
+  };
+  const candA = candidates(natA), candB = candidates(natB);
+  const pairsTried = candA.length * candB.length;
+
+  // matrix: fraction of the 25 combinations that force a relay
+  let relayCount = 0, hardCount = 0;
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+    const p = holePunch(i, j);
+    if (p === "relay") relayCount++; else if (p === "hard") hardCount++;
+  }
+
+  // ICE gathering + checks time estimate
+  const gatherMs = (stun ? 40 : 0) + (turn ? 60 : 0) + 10;
+  const checkMs = pairsTried * Math.max(directRtt, turnRtt) * 0.5;
+
+  const nominated = outcome === "relay"
+    ? L("relay ↔ relay", "relay ↔ relay")
+    : outcome === "failed" ? L("(无)", "(none)")
+      : (candA[candA.length - (turn ? 2 : 1)] ? (stun && natA > 0 ? "srflx" : "host") : "host") + " ↔ " + (stun && natB > 0 ? "srflx" : "host");
+
+  return (
+    <div>
+      <VizHead idx="NW4" title={L("NAT 穿透台:两个对等端能不能不经过服务器直连", "NAT-traversal bench: can two peers connect without a server")} />
+      <div className="viz-ctrl">
+        <Choice label={L("对等端 A 的 NAT", "Peer A NAT")} value={String(natA)} onChange={(v) => setNatA(parseInt(v))}
+          options={NAT_TYPES.map((n) => ({ v: String(n.v), l: L(n.zh, n.en) }))} />
+        <Choice label={L("对等端 B 的 NAT", "Peer B NAT")} value={String(natB)} onChange={(v) => setNatB(parseInt(v))}
+          options={NAT_TYPES.map((n) => ({ v: String(n.v), l: L(n.zh, n.en) }))} />
+        <Toggle label={L("STUN 服务器可用", "STUN server available")} value={stun} onChange={setStun} />
+        <Toggle label={L("TURN 中继可用", "TURN relay available")} value={turn} onChange={setTurn} />
+        <Slider label={L("直连往返时延", "Direct RTT")} min={5} max={200} value={directRtt} onChange={setDirectRtt} unit=" ms" />
+        <Slider label={L("经 TURN 往返时延", "Relayed RTT")} min={20} max={400} value={turnRtt} onChange={setTurnRtt} unit=" ms" />
+        <Slider label={L("媒体码率", "Media bitrate")} min={100} max={8000} step={100} value={mediaKbps} onChange={setMediaKbps} unit=" kbps" />
+      </div>
+
+      <div className="pr-kpi-grid" style={{ marginTop: 14 }}>
+        <Kpi label={L("连接结果", "Connection")} value={outcome === "failed" ? L("失败", "FAILED") : outcome === "relay" ? L("中继", "relayed") : L("直连", "direct")}
+          tone={outcome === "failed" ? "acc" : outcome === "relay" ? "warn" : "ok"} hint={outcome === "direct-hard" ? L("可行但不稳定", "works but unreliable") : path} />
+        <Kpi label={L("链路往返时延", "Path RTT")} value={outcome === "failed" ? "—" : latency} unit={outcome === "failed" ? "" : " ms"}
+          tone={outcome === "relay" ? "warn" : ""} hint={outcome === "relay" ? L("中继绕路更慢", "the detour adds latency") : L("最短路径", "shortest path")} />
+        <Kpi label={L("你付的 TURN 出向带宽", "TURN egress you pay for")} value={egress ? big(egress * 1000 / 8) : "0"} unit={egress ? " B/s" : ""}
+          tone={egress ? "acc" : "ok"} hint={egress ? L("每条中继连接全程走你的服务器", "every relayed call runs through your server") : L("直连不花服务器带宽", "direct costs no server bandwidth")} />
+        <Kpi label={L("尝试的候选对", "Candidate pairs tried")} value={pairsTried} hint={L(`A ${candA.length} × B ${candB.length}`, `A ${candA.length} × B ${candB.length}`)} />
+        <Kpi label={L("被选中的候选对", "Nominated pair")} value={nominated} tone={outcome === "relay" ? "warn" : outcome === "failed" ? "acc" : "ok"} />
+        <Kpi label={L("需中继的 NAT 组合", "Combos needing relay")} value={`${relayCount} / 25`} tone={relayCount > 4 ? "warn" : ""}
+          hint={L(`另有 ${hardCount} 组不稳定;现实中约一到两成连接要中继`, `plus ${hardCount} unreliable; ~10–20% of real connections relay`)} />
+      </div>
+
+      <div className="pr-grid2" style={{ marginTop: 14 }}>
+        <div>
+          <Label>{L("NAT 兼容矩阵(点格子设定双方类型)", "NAT compatibility matrix (click a cell to set both types)")}</Label>
+          <table className="pr-matrix" style={{ marginTop: 6 }}>
+            <thead><tr><th>A ＼ B</th>{NAT_TYPES.map((n) => <th key={n.v}>{L(n.zh, n.en)}</th>)}</tr></thead>
+            <tbody>
+              {NAT_TYPES.map((ra) => (
+                <tr key={ra.v}>
+                  <td className="rowh">{L(ra.zh, ra.en)}</td>
+                  {NAT_TYPES.map((cb) => {
+                    const p = holePunch(ra.v, cb.v);
+                    const sel = ra.v === natA && cb.v === natB;
+                    return (
+                      <td key={cb.v} className={`click ${sel ? "on" : ""}`} onClick={() => { setNatA(ra.v); setNatB(cb.v); }}
+                        style={{ color: p === "relay" ? "var(--accent)" : p === "hard" ? "var(--warn)" : "var(--primary)", fontWeight: sel ? 700 : 500 }}
+                        title={p === "relay" ? L("必须中继", "must relay") : p === "hard" ? L("不稳定", "unreliable") : L("可直连", "direct")}>
+                        {p === "relay" ? "R" : p === "hard" ? "~" : "•"}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="pr-legend">
+            <span><span className="sw" style={{ background: "var(--primary)" }} />{L("• 可直连", "• direct")}</span>
+            <span><span className="sw" style={{ background: "var(--warn)" }} />{L("~ 不稳定", "~ unreliable")}</span>
+            <span><span className="sw" style={{ background: "var(--accent)" }} />{L("R 必须中继", "R must relay")}</span>
+          </div>
+        </div>
+        <div>
+          <Label>{L("ICE 收集的候选地址", "The candidates ICE gathered")}</Label>
+          <div className="pr-grid2" style={{ marginTop: 6, gridTemplateColumns: "1fr 1fr" }}>
+            {[["A", candA, natA], ["B", candB, natB]].map(([who, cand, nat]) => (
+              <div key={who} className="pr-cell">
+                <FrameView fields={cand.map((c) => ({ name: c.t, bytes: [who], tone: c.k }))} />
+                <div className="pr-note" style={{ marginTop: 6 }}>{L(`${who} 在`, `${who} behind `)}<strong>{L(NAT_TYPES[nat].zh, NAT_TYPES[nat].en)}</strong>{L("后面:", ": ")}{L(NAT_TYPES[nat].note.zh, NAT_TYPES[nat].note.en)}</div>
+              </div>
+            ))}
+          </div>
+          <Label>{L("ICE 建立过程", "The ICE establishment flow")}</Label>
+          <SeqDiagram w={420} actors={["A", L("信令", "signal"), "B"]} msgs={[
+            { from: 0, to: 1, label: "SDP offer + " + L("候选", "candidates"), tone: "p" },
+            { from: 1, to: 2, label: L("转发", "forward"), tone: "" },
+            { from: 2, to: 1, label: "SDP answer + " + L("候选", "candidates"), tone: "a" },
+            { from: 1, to: 0, label: L("转发", "forward"), tone: "" },
+            { from: 0, to: 2, label: L("连通性检查(STUN)", "connectivity checks (STUN)"), tone: "p", dashed: true },
+            ...(outcome === "relay" ? [{ from: 0, to: 2, label: L("经 TURN 中继媒体", "media via TURN"), tone: "bad" }]
+              : outcome === "failed" ? [{ from: 0, to: 2, label: L("无可用对 → 失败", "no working pair → fail"), tone: "bad", dashed: true }]
+                : [{ from: 0, to: 2, label: "DTLS + SRTP " + L("直连", "direct"), tone: "ok" }]),
+          ]} />
+        </div>
+      </div>
+
+      <div className="pr-note" style={{ marginTop: 10 }}>
+        {outcome === "failed"
+          ? L("双方 NAT 无法打洞,而 TURN 又不可用——连接彻底失败。这说明一个生产事实:没有 TURN 的 WebRTC 部署,在真实网络里会有一到两成的连接直接连不上,而且你无法预测是哪些用户。TURN 不是可选项,是保底。",
+            "The two NATs cannot be hole-punched and no TURN is available — the connection fails outright. This is a production fact: a WebRTC deployment without TURN loses one to two connections in ten on real networks, and you cannot predict which users. TURN is not optional, it is the safety net.")
+          : outcome === "relay"
+            ? L(`对称型 NAT 逼你走 TURN:所有媒体绕经你的中继服务器,你为每条连接付 ${big(egress * 1000 / 8)} B/s 的出向带宽。这就是为什么 TURN 服务器的带宽账单是 WebRTC 规模化时最大的意外成本——而它恰恰发生在你最无法控制的那部分用户身上。`,
+              `A symmetric NAT forces TURN: all media detours through your relay and you pay ${big(egress * 1000 / 8)} B/s of egress per connection. This is why the TURN bandwidth bill is the biggest surprise cost when WebRTC scales — and it lands on exactly the users you can least control.`)
+            : unreliable
+              ? L("对称型 × 限制锥:理论上能通过端口预测打洞,但成功率不稳定,取决于 NAT 的端口分配是否可预测。生产上通常直接当成需要中继来处理,不赌这个概率。",
+                "Symmetric × restricted-cone: hole punching is theoretically possible via port prediction but its success depends on whether the NAT's port allocation is predictable. In production you usually treat it as needing relay rather than betting on the odds.")
+              : L("双方都能打洞,ICE 选中了直连的候选对,媒体点对点直达,不经过你的服务器。这是 WebRTC 最省钱的路径——绝大多数连接都走这条,前提是 STUN 可用。",
+                "Both sides can hole-punch, ICE nominated a direct pair, and the media flows peer to peer without touching your server. This is WebRTC's cheapest path — most connections take it, provided STUN is available.")}
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <Note mark="①">{L(
+          "把双方都设成「对称型」:矩阵右下角是 R,连接必须走 TURN。对称型 NAT 对每个目标分配一个新的外部端口,于是 B 从 STUN 学到的 A 的地址,和 A 真正用来连 B 的地址不是同一个——打洞的前提被破坏了。企业网络和部分运营商 NAT 就是对称型,这也是为什么 TURN 在企业场景里几乎必需。",
+          "Set both to Symmetric: the bottom-right cell is R and the connection must use TURN. A symmetric NAT assigns a new external port per destination, so the address B learned for A from STUN is not the one A actually uses to reach B — the premise of hole punching is broken. Corporate networks and some carrier NATs are symmetric, which is why TURN is near-mandatory in enterprise scenarios.")}</Note>
+        <Note mark="②">{L(
+          "关掉 TURN,再把双方设成对称型:连接结果变成「失败」。这一步展示了一个反直觉的现实——WebRTC 不是「总能连上,只是有时慢」,而是「有一部分连接在没有中继时根本连不上」。所以任何要上线的 WebRTC 产品都必须部署 TURN,并为它的带宽做预算。",
+          "Turn TURN off and set both to symmetric: the result becomes FAILED. This shows a counter-intuitive reality — WebRTC is not 'always connects, sometimes slowly' but 'a fraction of connections simply cannot be made without a relay'. So any WebRTC product going live must deploy TURN and budget for its bandwidth.")}</Note>
+        <Note mark="③" tone="acc">{L(
+          "关掉 STUN(保留 TURN):即使双方本可以直连,也退化成了中继。STUN 只是一台告诉你「你的公网地址是多少」的小服务器,几乎不耗资源,但少了它,ICE 就收集不到反射候选,只能用本地地址(对方够不到)或 TURN 中继。STUN 便宜、TURN 贵——所以永远先部署 STUN,把 TURN 留给真正需要的那一小部分。",
+          "Turn STUN off (keep TURN): even a pair that could connect directly now degrades to relay. STUN is a tiny server that just tells you your public address, costing almost nothing, but without it ICE gathers no reflexive candidate and is left with host addresses (unreachable) or the TURN relay. STUN is cheap and TURN is expensive — so always deploy STUN first and save TURN for the small fraction that truly needs it.")}</Note>
+      </div>
+    </div>
+  );
+};
+
 window.__PR_VIZ_2 = {
   modbusLab: ModbusLabViz,
   pollLab: PollLabViz,
@@ -876,4 +1065,5 @@ window.__PR_VIZ_2 = {
   encapLab: EncapLabViz,
   tcpLab: TcpLabViz,
   tlsLab: TlsLabViz,
+  iceLab: IceLabViz,
 };

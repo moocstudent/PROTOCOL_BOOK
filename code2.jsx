@@ -1220,6 +1220,244 @@ void send_reading(otInstance *inst, const uint8_t *payload, uint16_t len)
   ],
 };
 
+/* ============ NW4 · pr25 — WebRTC & NAT traversal ============ */
+CODE.pr25 = {
+  note: {
+    zh: "三段代码从三个高度看同一件事。JavaScript 是 WebRTC 的母语:RTCPeerConnection 帮你做完 ICE、STUN、TURN、DTLS,你只需要提供 STUN/TURN 服务器地址、接住候选、把 SDP 通过你自己的信令通道交换给对方。Python 的 aiortc 让服务端也能当一个对等端(录制、转码、做 SFU)。而 C 那段手写一个 STUN 绑定请求,让你看清 ICE 底下到底在发什么——一个 20 字节的头加几个属性,服务器把你的公网地址塞在 XOR-MAPPED-ADDRESS 里回给你。生产上最重要的一行永远是 iceServers 里那个 turn: —— 没有它,一到两成的连接会连不上。",
+    en: "Three listings from three altitudes on the same thing. JavaScript is WebRTC's native tongue: RTCPeerConnection does ICE, STUN, TURN and DTLS for you, and you only supply the STUN/TURN server addresses, catch the candidates, and exchange the SDP over your own signalling channel. Python's aiortc lets a server be a peer too (recording, transcoding, an SFU). And the C listing hand-builds a STUN binding request so you can see what ICE actually sends underneath — a 20-byte header and a few attributes, with the server returning your public address in XOR-MAPPED-ADDRESS. The most important line in production is always that turn: entry in iceServers — without it, one to two connections in ten cannot be made.",
+  },
+  tabs: [
+    {
+      lang: "JavaScript", k: "js", file: "peer.js",
+      run: "Runs in any modern browser; pair with a WebSocket signalling server",
+      src: String.raw`// One peer of a WebRTC connection. The browser does ICE/STUN/TURN/DTLS;
+// your job is signalling (exchanging SDP + candidates) over any channel —
+// here a WebSocket. Nothing about the media touches your server.
+
+const signaling = new WebSocket("wss://signal.example.com/room/42");
+
+const pc = new RTCPeerConnection({
+  iceServers: [
+    // STUN is cheap: it only tells the peer its public address.
+    { urls: "stun:stun.example.com:3478" },
+    // TURN is the safety net. WITHOUT this line, ~10-20% of real-world
+    // connections (symmetric NAT on both ends) simply fail. Credentials
+    // should be short-lived, minted per session by your backend.
+    {
+      urls: "turn:turn.example.com:3478?transport=udp",
+      username: "1699999999:alice",         // ephemeral (expiry:user)
+      credential: "base64-hmac-goes-here",
+    },
+  ],
+  iceTransportPolicy: "all",                 // "relay" forces TURN (for testing)
+});
+
+// A data channel rides the same P2P link as media — arbitrary binary,
+// reliable or unreliable, ordered or not. This is why WebRTC is not
+// only for audio/video.
+const chan = pc.createDataChannel("telemetry", {
+  ordered: false,                            // like UDP: newest wins
+  maxRetransmits: 0,                         // no retransmission
+});
+chan.onopen = () => chan.send(JSON.stringify({ t: 23.4 }));
+chan.onmessage = (e) => console.log("peer says", e.data);
+
+// ICE gathers candidates asynchronously; trickle them to the peer as they
+// arrive rather than waiting for all of them (faster connection setup).
+pc.onicecandidate = (e) => {
+  if (e.candidate) {
+    signaling.send(JSON.stringify({ candidate: e.candidate }));
+  }
+};
+
+// Watch which pair actually won: "host" = direct on the LAN, "srflx" =
+// hole-punched via STUN, "relay" = going through TURN (you are paying).
+pc.oniceconnectionstatechange = async () => {
+  if (pc.iceConnectionState === "connected") {
+    const stats = await pc.getStats();
+    stats.forEach((r) => {
+      if (r.type === "candidate-pair" && r.nominated) {
+        console.log("nominated pair, state:", r.state);
+      }
+      if (r.type === "local-candidate" && r.candidateType === "relay") {
+        console.warn("this connection is RELAYED — TURN bandwidth in use");
+      }
+    });
+  }
+  if (pc.iceConnectionState === "failed") {
+    // No working candidate pair and no (or unreachable) TURN.
+    console.error("ICE failed: deploy TURN, or this user cannot connect");
+  }
+};
+
+// --- signalling: exchange the offer/answer + trickled candidates ---------
+signaling.onmessage = async (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.sdp) {
+    await pc.setRemoteDescription(msg.sdp);
+    if (msg.sdp.type === "offer") {
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      signaling.send(JSON.stringify({ sdp: pc.localDescription }));
+    }
+  } else if (msg.candidate) {
+    try { await pc.addIceCandidate(msg.candidate); }
+    catch (e) { /* a candidate can arrive before the remote description */ }
+  }
+};
+
+// The caller kicks it off:
+async function call() {
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);       // this starts ICE gathering
+  signaling.send(JSON.stringify({ sdp: pc.localDescription }));
+}`,
+    },
+    {
+      lang: "Python", k: "py", file: "peer.py",
+      run: "pip install aiortc websockets && python peer.py",
+      src: String.raw`import asyncio, json, websockets
+from aiortc import RTCPeerConnection, RTCConfiguration, RTCIceServer, RTCSessionDescription
+
+# aiortc lets a SERVER be a WebRTC peer — for recording, transcoding, or a
+# selective forwarding unit (SFU). The ICE/DTLS/SRTP machinery is the same;
+# only the signalling transport is yours to choose.
+
+config = RTCConfiguration(iceServers=[
+    RTCIceServer(urls="stun:stun.example.com:3478"),
+    # Same rule as the browser: no TURN, and the hard-NAT users fall off.
+    RTCIceServer(
+        urls="turn:turn.example.com:3478?transport=udp",
+        username="1699999999:server",
+        credential="base64-hmac-goes-here",
+    ),
+])
+
+async def run(signaling_url):
+    pc = RTCPeerConnection(configuration=config)
+
+    channel = pc.createDataChannel("telemetry", ordered=False, maxRetransmits=0)
+
+    @channel.on("open")
+    def on_open():
+        channel.send(json.dumps({"t": 23.4}))
+
+    @channel.on("message")
+    def on_message(message):
+        print("peer says", message)
+
+    @pc.on("iceconnectionstatechange")
+    async def on_state():
+        print("ICE state:", pc.iceConnectionState)
+        if pc.iceConnectionState == "failed":
+            # No pair worked and TURN did not save it.
+            print("connection failed: check TURN reachability")
+
+    async with websockets.connect(signaling_url) as ws:
+        # Offer: creating and setting the local description starts ICE.
+        offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+        # aiortc gathers candidates before returning localDescription here,
+        # so the SDP already carries them (non-trickle). Simpler, slightly
+        # slower to connect than trickle ICE.
+        await ws.send(json.dumps({"sdp": {
+            "type": pc.localDescription.type,
+            "sdp": pc.localDescription.sdp,
+        }}))
+
+        async for raw in ws:
+            msg = json.loads(raw)
+            if "sdp" in msg:
+                await pc.setRemoteDescription(
+                    RTCSessionDescription(sdp=msg["sdp"]["sdp"], type=msg["sdp"]["type"]))
+
+asyncio.run(run("wss://signal.example.com/room/42"))`,
+    },
+    {
+      lang: "C", k: "c", file: "stun_bind.c",
+      run: "gcc -Wall stun_bind.c -o stun && ./stun stun.l.google.com 19302",
+      src: String.raw`#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <netdb.h>
+
+/* A STUN binding request by hand — the primitive under all of ICE. You send
+   a 20-byte header to a STUN server over UDP; it replies with your public
+   IP:port in an XOR-MAPPED-ADDRESS attribute. That address is your
+   "server-reflexive candidate". RFC 5389. */
+
+#define STUN_BINDING_REQUEST 0x0001
+#define STUN_MAGIC_COOKIE    0x2112A442
+#define ATTR_XOR_MAPPED_ADDR 0x0020
+
+int main(int argc, char **argv)
+{
+    const char *host = (argc > 1) ? argv[1] : "stun.l.google.com";
+    const char *port = (argc > 2) ? argv[2] : "19302";
+
+    /* --- build the 20-byte request header --- */
+    uint8_t req[20];
+    memset(req, 0, sizeof req);
+    req[0] = (STUN_BINDING_REQUEST >> 8) & 0xFF;   /* message type   */
+    req[1] =  STUN_BINDING_REQUEST       & 0xFF;
+    req[2] = 0; req[3] = 0;                          /* message length */
+    req[4] = (STUN_MAGIC_COOKIE >> 24) & 0xFF;      /* magic cookie   */
+    req[5] = (STUN_MAGIC_COOKIE >> 16) & 0xFF;
+    req[6] = (STUN_MAGIC_COOKIE >>  8) & 0xFF;
+    req[7] =  STUN_MAGIC_COOKIE        & 0xFF;
+    for (int i = 8; i < 20; i++) req[i] = (uint8_t)(i * 41);   /* transaction id */
+
+    /* --- resolve and send over UDP --- */
+    struct addrinfo hints, *res;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(host, port, &hints, &res) != 0) { perror("getaddrinfo"); return 1; }
+
+    int fd = socket(res->ai_family, res->ai_socktype, 0);
+    struct timeval tv = { .tv_sec = 2 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);   /* STUN over UDP: retry yourself */
+
+    sendto(fd, req, sizeof req, 0, res->ai_addr, res->ai_addrlen);
+
+    uint8_t resp[512];
+    ssize_t n = recv(fd, resp, sizeof resp, 0);
+    if (n < 20) { printf("no STUN reply (firewall? wrong server?)\n"); return 1; }
+
+    /* --- walk the attributes for XOR-MAPPED-ADDRESS --- */
+    uint16_t len = (resp[2] << 8) | resp[3];
+    size_t off = 20;
+    while (off + 4 <= 20 + (size_t)len) {
+        uint16_t type = (resp[off] << 8) | resp[off + 1];
+        uint16_t alen = (resp[off + 2] << 8) | resp[off + 3];
+        if (type == ATTR_XOR_MAPPED_ADDR && alen >= 8) {
+            /* the port and address are XORed with the magic cookie — the "X"
+               in XOR-MAPPED-ADDRESS, added so dumb NATs do not rewrite it. */
+            uint16_t xport = (resp[off + 6] << 8) | resp[off + 7];
+            uint16_t pubport = xport ^ (STUN_MAGIC_COOKIE >> 16);
+            uint8_t ip[4];
+            for (int i = 0; i < 4; i++) ip[i] = resp[off + 8 + i] ^ req[4 + i];
+            printf("your public address (server-reflexive candidate): %u.%u.%u.%u:%u\n",
+                   ip[0], ip[1], ip[2], ip[3], pubport);
+            /* Run this twice to two different STUN servers: if the reported
+               PORT differs between them, you are behind a SYMMETRIC NAT and
+               will need TURN to reach a peer behind a hard NAT. */
+            break;
+        }
+        off += 4 + ((alen + 3) & ~3);        /* attributes are 4-byte aligned */
+    }
+
+    freeaddrinfo(res);
+    close(fd);
+    return 0;
+}`,
+    },
+  ],
+};
+
 /* ============ DT1 · pr19 — encodings ============ */
 CODE.pr19 = {
   note: {

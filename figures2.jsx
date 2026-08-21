@@ -483,3 +483,71 @@ FIGN["pr16-gatt"] = ({ idx }) => {
     </FigFrame>
   );
 };
+
+/* =========================================================
+   NW4 · pr25 — NAT types and the ICE flow
+   ========================================================= */
+FIGN["pr25-nat"] = ({ idx }) => {
+  const L = useL();
+  return (
+    <FigFrame h={252} idx={idx}
+      cap={L("为什么对称型 NAT 是打洞的克星。锥型 NAT(上)对同一个内部端口,无论目标是谁,都用同一个外部端口——所以 A 从 STUN 学到的外部地址,B 直接往那里发就能到。对称型 NAT(下)对每个不同的目标分配一个新的外部端口——于是 A 通过 STUN 服务器学到的外部端口(5001),和 A 真正用来连 B 时会用的外部端口(5002)不是同一个,B 往 5001 发根本到不了 A。打洞的前提被破坏了。",
+        "Why a symmetric NAT is the killer of hole punching. A cone NAT (top) maps one internal port to the same external port regardless of the destination — so the external address A learned from STUN is one B can send to directly. A symmetric NAT (bottom) assigns a new external port per destination — so the external port A learned via the STUN server (5001) is not the one A will actually use to reach B (5002), and B sending to 5001 never reaches A. The premise of hole punching is broken.")}>
+      <FT x={16} y={24} c="tt">{L("锥型 vs 对称型 NAT", "cone versus symmetric NAT")}</FT>
+
+      <FT x={16} y={58} c="tp">{L("锥型:目标不同,外部端口不变", "cone: same external port for every destination")}</FT>
+      <FB x={40} y={68} w={70} h={30} k="" t="A :3000" tc="tk" />
+      <FB x={150} y={68} w={80} h={30} k="p" t="NAT :5001" tc="tk" />
+      <FA x1={112} y1={83} x2={148} y2={83} k="p" />
+      <FA x1={232} y1={76} x2={300} y2={70} />
+      <FT x={306} y={73} c="tn">STUN</FT>
+      <FA x1={232} y1={90} x2={300} y2={98} />
+      <FT x={306} y={101} c="tn">B</FT>
+      <FT x={150} y={112} c="ta">{L("两个目标,同一个 5001 → B 可回连", "two destinations, one 5001 → B can reply")}</FT>
+
+      <line x1={40} x2={620} y1={128} y2={128} className="ln f" />
+      <FT x={16} y={152} c="ta">{L("对称型:每个目标一个新端口", "symmetric: a new port per destination")}</FT>
+      <FB x={40} y={162} w={70} h={30} k="" t="A :3000" tc="tk" />
+      <FB x={150} y={148} w={90} h={26} k="a" t="NAT :5001" tc="tk" />
+      <FB x={150} y={182} w={90} h={26} k="a" t="NAT :5002" tc="tk" />
+      <FA x1={112} y1={172} x2={148} y2={161} />
+      <FA x1={112} y1={180} x2={148} y2={191} />
+      <FA x1={242} y1={161} x2={310} y2={158} />
+      <FT x={316} y={161} c="tn">STUN → {L("学到 5001", "learns 5001")}</FT>
+      <FA x1={242} y1={195} x2={310} y2={198} k="a" />
+      <FT x={316} y={201} c="ta">B → {L("其实要 5002", "actually 5002")}</FT>
+      <FT x={40} y={232} c="ts" w={580}>{L("B 从信令拿到的是 5001,往那里发被 NAT 丢弃(A 从没经 5001 连过 B)。这就是为什么对称型 × 对称型 / 对称型 × 端口限制 必须走 TURN 中继。",
+        "B receives 5001 from signalling and sends there, where the NAT drops it (A never contacted B via 5001). This is why symmetric × symmetric and symmetric × port-restricted must use a TURN relay.")}</FT>
+    </FigFrame>
+  );
+};
+
+FIGN["pr25-ice"] = ({ idx }) => {
+  const L = useL();
+  const rows = [
+    { s: "1", t: L("收集候选:本地 / STUN 反射 / TURN 中继", "gather candidates: host / STUN-reflexive / TURN-relay"), k: "p" },
+    { s: "2", t: L("经信令交换 SDP offer/answer + 候选", "exchange SDP offer/answer + candidates over signalling"), k: "" },
+    { s: "3", t: L("逐对做连通性检查(STUN 绑定请求)", "connectivity checks pair by pair (STUN binding)"), k: "p" },
+    { s: "4", t: L("提名能通的候选对(优先直连)", "nominate a working pair (direct preferred)"), k: "a" },
+    { s: "5", t: L("DTLS 握手 → SRTP 加密媒体 / 数据通道", "DTLS handshake → SRTP media / data channel"), k: "a" },
+  ];
+  return (
+    <FigFrame h={236} idx={idx}
+      cap={L("ICE 把三种候选地址编排成一次连接。信令服务器只负责交换 SDP(能力描述 + 候选列表),不碰媒体;真正的连通性检查是双方直接互发 STUN 绑定请求,能收到回应的那一对就可用。ICE 优先选直连,只有全都不通时才落到 TURN 中继。建连之后,DTLS 在 UDP 上握出密钥,SRTP 加密媒体,而数据通道让你在同一条 P2P 链路上传任意二进制——这就是 WebRTC 不止能传音视频的原因。",
+        "ICE orchestrates the three kinds of candidate into one connection. The signalling server only exchanges SDP (a capability description plus the candidate list) and never touches the media; the real connectivity checks are STUN binding requests the peers send each other directly, and the pair that gets a reply is usable. ICE prefers a direct pair and drops to a TURN relay only when none work. Once connected, DTLS handshakes keys over UDP, SRTP encrypts the media, and the data channel carries arbitrary binary over the same P2P link — which is why WebRTC is not only for audio and video.")}>
+      <FT x={16} y={24} c="tt">{L("ICE:从候选到连接的五步", "ICE: five steps from candidate to connection")}</FT>
+      {rows.map((r, i) => {
+        const y = 52 + i * 34;
+        return (
+          <g key={i}>
+            <FB x={40} y={y} w={26} h={26} k={r.k} t={r.s} tc="tk" />
+            <FT x={80} y={y + 17} c="t" w={520}>{r.t}</FT>
+            {i < rows.length - 1 && <FAP d={`M53,${y + 26} L53,${y + 34}`} k="p" />}
+          </g>
+        );
+      })}
+      <FT x={40} y={228} c="ts" w={580}>{L("信令通道由你自己实现(WebSocket、HTTP 皆可),它只传 SDP,不传媒体。STUN 便宜、几乎不耗资源;TURN 贵、要为全程媒体带宽买单——所以先 STUN,后 TURN 保底。",
+        "You implement the signalling channel yourself (WebSocket, HTTP, anything); it carries only SDP, never media. STUN is cheap and nearly free; TURN is expensive and pays for the full media bandwidth — so STUN first, TURN as the safety net.")}</FT>
+    </FigFrame>
+  );
+};

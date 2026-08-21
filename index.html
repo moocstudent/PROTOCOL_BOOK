@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hans" data-lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>通信协议 · wires &amp; words</title>
+<meta name="description" content="中英双语的通信协议自学教程:成帧与消息边界、字节序与位域、校验和与 CRC、UART/RS-232、RS-485 差分总线、I²C/SPI/1-Wire、Modbus RTU 与 TCP、CAN 与 CANopen、以太网与 IP 封装、TCP 与 UDP、TLS/DTLS、MQTT 的 QoS 与遗嘱与会话、CoAP/HTTP/WebSocket、BLE/GATT、LoRaWAN 与 NB-IoT、Zigbee/Thread/Matter、JSON/CBOR/Protobuf、gRPC、NTP/PTP、重试与幂等、抓包调试、自有协议设计。每章先在「报文台」上把字节拆一遍,再读「解释」,最后看 Python / Java / C 三种语言的实现。A bilingual course on wire protocols — MQTT, RS-485, Modbus, CAN, CoAP, LoRaWAN and the rest — every chapter opens with a live bench and closes with code in Python, Java and C." />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+  rel="stylesheet"
+/>
+
+<link rel="stylesheet" href="styles.css?v=1" />
+<link rel="stylesheet" href="proto.css?v=1" />
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- React + Babel (pinned) -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+
+  <!-- Markdown -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+
+  <!-- App scripts (order matters: viz.jsx defines the shared helpers viz2/viz3
+       and figures*.jsx use, viz3.jsx defines the VIZ registry + <Viz>,
+       figures3.jsx defines <Figure>, and code.jsx defines <CodeLab> — all of
+       which pages.jsx renders).
+       ?v is bumped on each release to bust the Babel transform cache. -->
+  <script type="text/babel" src="i18n.jsx?v=1"></script>
+  <script type="text/babel" src="data.jsx?v=1"></script>
+  <script type="text/babel" src="viz.jsx?v=1"></script>
+  <script type="text/babel" src="viz2.jsx?v=1"></script>
+  <script type="text/babel" src="viz3.jsx?v=1"></script>
+  <script type="text/babel" src="viz4.jsx?v=1"></script>
+  <script type="text/babel" src="figures.jsx?v=1"></script>
+  <script type="text/babel" src="figures2.jsx?v=1"></script>
+  <script type="text/babel" src="figures3.jsx?v=1"></script>
+  <script type="text/babel" src="code.jsx?v=1"></script>
+  <script type="text/babel" src="code2.jsx?v=1"></script>
+  <script type="text/babel" src="pages.jsx?v=1"></script>
+  <script type="text/babel" src="app.jsx?v=1"></script>
+</body>
+</html>

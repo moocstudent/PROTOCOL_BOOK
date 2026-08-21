@@ -13,6 +13,7 @@ const KW = {
   js: "const let var function return if else for while class new import export from async await try catch finally throw typeof null undefined true false",
   sh: "if then else fi for do done while case esac function echo export local return sudo",
   proto: "syntax package message repeated optional required reserved enum service rpc returns stream string int32 int64 uint32 uint64 sint32 float double bool bytes",
+  go: "package import func var const type struct interface map chan go defer return if else for range switch case default break continue select fallthrough goto make new nil true false string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 byte rune bool float32 float64 error len cap append panic recover",
 };
 const CODE_RE = {
   py: /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
@@ -21,6 +22,7 @@ const CODE_RE = {
   java: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   js: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   proto: /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*")|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
+  go: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|`(?:[^`])*`|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
 };
 const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // Small, dependency-free highlighter: comments, strings, numbers, keywords.

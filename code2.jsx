@@ -1458,6 +1458,191 @@ int main(int argc, char **argv)
   ],
 };
 
+/* ============ NW5 · pr26 — QUIC & HTTP/3 ============ */
+CODE.pr26 = {
+  note: {
+    zh: "你几乎从不自己实现 QUIC——它有几百页 RFC,拥塞控制、丢包恢复、加密全在里面。你用一个库。Go 的 quic-go 是服务端的事实参考实现,`http3.Server` 和 `http3.RoundTripper` 让你几行就能起一个 HTTP/3 服务和客户端。Python 的 aioquic 是研究和客户端的常用选择。而 shell 那段展示三件运维要点:用 `curl --http3` 验证、看 `Alt-Svc` 头理解 HTTP/3 是怎么被发现的(先 HTTP/2 连上,服务器广告 h3,浏览器下次走 UDP 443)、以及为什么服务器必须同时监听 TCP 443 和 UDP 443。记住一件事:HTTP/3 永远带着 HTTP/2 回退,因为 UDP 在一些网络里被封。",
+    en: "You almost never implement QUIC yourself — it is hundreds of pages of RFC with congestion control, loss recovery and crypto inside. You use a library. Go's quic-go is the de facto reference on the server side, where `http3.Server` and `http3.RoundTripper` stand up an HTTP/3 server and client in a few lines. Python's aioquic is the usual choice for research and clients. And the shell listing shows three operational points: verify with `curl --http3`, read the `Alt-Svc` header to understand how HTTP/3 is discovered (connect over HTTP/2 first, the server advertises h3, the browser uses UDP 443 next time), and why a server must listen on both TCP 443 and UDP 443. Remember one thing: HTTP/3 always ships an HTTP/2 fallback, because UDP is blocked on some networks.",
+  },
+  tabs: [
+    {
+      lang: "Go", k: "go", file: "http3.go",
+      run: "go get github.com/quic-go/quic-go && go run http3.go",
+      src: String.raw`package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+
+	"github.com/quic-go/quic-go/http3"
+)
+
+// quic-go is the reference HTTP/3 server. Note what you do NOT write:
+// no handshake, no stream multiplexing, no loss recovery, no congestion
+// control. QUIC handles all of it; you write an ordinary http.Handler.
+
+func server() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// r.Proto is "HTTP/3.0" here. Each request is its own QUIC stream,
+		// so a lost packet in this response never stalls another request.
+		fmt.Fprintf(w, "hello over %s from stream\n", r.Proto)
+	})
+
+	server := http3.Server{
+		Addr:      ":443",
+		Handler:   mux,
+		TLSConfig: &tls.Config{ /* certs; QUIC requires TLS 1.3, always */ },
+	}
+	// ListenAndServe binds UDP :443. A real deployment ALSO runs an
+	// http.Server on TCP :443 and sets the Alt-Svc header there, so a
+	// first-time client connects over HTTP/2 and upgrades to HTTP/3.
+	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
+}
+
+func client() {
+	// The RoundTripper speaks HTTP/3 and nothing else — no TCP fallback.
+	// Production code wraps this with an http/2 transport as a fallback.
+	roundTripper := &http3.RoundTripper{
+		TLSClientConfig: &tls.Config{},
+	}
+	defer roundTripper.Close()
+
+	c := &http.Client{Transport: roundTripper}
+
+	// Fire several requests: over QUIC they are independent streams on one
+	// connection, so one stream's packet loss does not block the others.
+	for i := 0; i < 5; i++ {
+		resp, err := c.Get("https://localhost:443/")
+		if err != nil {
+			log.Printf("request %d failed: %v", i, err)
+			continue
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		fmt.Printf("%d: %s -> %s", i, resp.Proto, body)
+	}
+
+	// Connection migration is automatic: if the OS changes the local
+	// address (Wi-Fi -> cellular), quic-go keeps the connection alive via
+	// its connection ID. A TCP client would have to reconnect here.
+}
+
+func main() {
+	go server()
+	client()
+}`,
+    },
+    {
+      lang: "Python", k: "py", file: "http3_client.py",
+      run: "pip install aioquic && python http3_client.py https://cloudflare-quic.com/",
+      src: String.raw`import asyncio, sys
+from aioquic.asyncio.client import connect
+from aioquic.h3.connection import H3Connection
+from aioquic.h3.events import HeadersReceived, DataReceived
+from aioquic.quic.configuration import QuicConfiguration
+
+# aioquic is the reference Python QUIC/HTTP3 stack. This client makes several
+# requests on ONE QUIC connection, each as its own stream.
+
+async def fetch(url: str):
+    from urllib.parse import urlparse
+    p = urlparse(url)
+    host, port = p.hostname, p.port or 443
+
+    config = QuicConfiguration(
+        is_client=True,
+        alpn_protocols=["h3"],          # ALPN "h3" is how the peer agrees to HTTP/3
+    )
+    # config.load_verify_locations("ca.pem")   # or verify_mode = CERT_NONE to test
+
+    async with connect(host, port, configuration=config) as client:
+        http = H3Connection(client._quic)
+
+        # Open THREE streams on the same connection. Under QUIC each has its
+        # own flow control and loss recovery — no head-of-line blocking
+        # between them, unlike HTTP/2 over TCP.
+        for path in ("/", "/", "/"):
+            stream_id = client._quic.get_next_available_stream_id()
+            http.send_headers(stream_id, [
+                (b":method", b"GET"),
+                (b":scheme", b"https"),
+                (b":authority", host.encode()),
+                (b":path", path.encode()),
+            ], end_stream=True)
+        client.transmit()
+
+        received = {}
+        async for event in client._events_iter():   # simplified event pump
+            for h3_event in http.handle_event(event):
+                if isinstance(h3_event, HeadersReceived):
+                    print("stream", h3_event.stream_id, "headers")
+                elif isinstance(h3_event, DataReceived):
+                    received.setdefault(h3_event.stream_id, b"")
+                    received[h3_event.stream_id] += h3_event.data
+                    if h3_event.stream_ended:
+                        print("stream", h3_event.stream_id,
+                              "done,", len(received[h3_event.stream_id]), "bytes")
+
+if __name__ == "__main__":
+    url = sys.argv[1] if len(sys.argv) > 1 else "https://cloudflare-quic.com/"
+    asyncio.run(fetch(url))`,
+    },
+    {
+      lang: "Shell", k: "sh", file: "http3_ops.sh",
+      run: "bash http3_ops.sh",
+      src: String.raw`#!/usr/bin/env bash
+# The operational reality of HTTP/3: discovery, verification, and fallback.
+
+HOST=cloudflare-quic.com
+
+# --- 1. discovery: HTTP/3 is advertised over HTTP/2, not assumed ----------
+# A browser's FIRST visit is over HTTP/2 (TCP). The response carries an
+# Alt-Svc header saying "I also speak h3 on this port" — the browser
+# remembers it and uses UDP next time. HTTP/3 cannot be the first hop,
+# because you cannot know the server does QUIC without asking.
+curl -sI "https://$HOST/" | grep -i '^alt-svc'
+#   alt-svc: h3=":443"; ma=86400    <- h3 available, cache for a day
+
+# --- 2. force HTTP/3 and confirm the negotiated protocol ------------------
+# --http3 makes curl skip the Alt-Svc dance and go straight to QUIC.
+curl -sI --http3 "https://$HOST/" | head -1
+#   HTTP/3 200
+
+# --http3-only fails instead of falling back — use it to PROVE h3 works.
+curl -s --http3-only -o /dev/null -w 'proto=%{http_version} time=%{time_total}s\n' "https://$HOST/"
+
+# --- 3. see it on the wire: QUIC is UDP, and it is encrypted --------------
+# Unlike TCP+TLS, you cannot read the QUIC handshake — even most of the
+# transport header is encrypted, so middleboxes cannot inspect or rewrite it.
+sudo tcpdump -n -c 5 "udp port 443 and host $HOST"
+
+# --- 4. a server must listen on BOTH TCP 443 and UDP 443 ------------------
+# Caddy turns HTTP/3 on by default and handles the Alt-Svc header for you:
+cat <<'CADDY'
+# Caddyfile
+example.com {
+	respond "hello over {http.request.proto}"
+	# HTTP/3 (UDP 443) is automatic; TCP 443 stays up for fallback and
+	# for advertising Alt-Svc. Open UDP 443 in the firewall or h3 silently
+	# never happens and everyone quietly stays on HTTP/2.
+}
+CADDY
+
+# --- 5. why the fallback matters -----------------------------------------
+# On networks that block or throttle UDP (some corporate, some mobile),
+# QUIC fails and the client MUST fall back to HTTP/2 over TCP. Test it:
+echo "blocking UDP 443 to simulate a hostile network..."
+# sudo iptables -A OUTPUT -p udp --dport 443 -j DROP
+curl -s -o /dev/null -w 'fell back to HTTP/%{http_version}\n' "https://$HOST/"
+# sudo iptables -D OUTPUT -p udp --dport 443 -j DROP`,
+    },
+  ],
+};
+
 /* ============ DT1 · pr19 — encodings ============ */
 CODE.pr19 = {
   note: {

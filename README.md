@@ -6,14 +6,14 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 
 ## Coverage
 
-**8 modules · 25 chapters · 25 live benches · 50 lecture SVGs · 75 code listings**
+**8 modules · 26 chapters · 26 live benches · 52 lecture SVGs · 78 code listings**
 
 | Module | Code | Chapters |
 |---|---|---|
 | I · Protocol Foundations | FR | framing & message boundaries · endianness/bit fields/alignment · checksums & CRC |
 | II · Serial Links & the Electrical Layer | SR | UART/RS-232 timing · RS-485 differential & half duplex · I²C/SPI/1-Wire |
 | III · Fieldbus & Industrial | FB | Modbus RTU · Modbus TCP & the polling budget · CAN & CANopen |
-| IV · The Network Stack | NW | encapsulation & MTU · TCP/UDP · TLS/DTLS & certificates · WebRTC & NAT traversal (STUN/TURN/ICE) |
+| IV · The Network Stack | NW | encapsulation & MTU · TCP/UDP · TLS/DTLS & certificates · WebRTC & NAT traversal · QUIC & HTTP/3 |
 | V · IoT Application Protocols | IOT | MQTT basics (pub/sub, QoS) · retain/will/session/MQTT 5 · CoAP/HTTP/WebSocket |
 | VI · Radio & LPWAN | RF | BLE & GATT · LoRaWAN & NB-IoT · Zigbee/Thread/Matter |
 | VII · Data Formats & RPC | DT | JSON/CBOR/Protobuf · REST/gRPC/HTTP2 · time (NTP/PTP) |

@@ -1058,6 +1058,141 @@ const IceLabViz = () => {
   );
 };
 
+/* =========================================================
+   NW5 · pr26 — quicLab: QUIC vs TCP+TLS, head-of-line blocking
+   ========================================================= */
+const QuicLabViz = () => {
+  const L = useL();
+  const [rtt, setRtt] = React.useState(60);
+  const [loss, setLoss] = React.useState(2.0);
+  const [streams, setStreams] = React.useState(10);
+  const [objKB, setObjKB] = React.useState(12);
+  const [resume, setResume] = React.useState(false);
+  const [migrate, setMigrate] = React.useState(false);
+  const [tls12, setTls12] = React.useState(false);
+
+  const MSS = 1200;                                   // QUIC/UDP payload
+  const pktsPerStream = Math.max(1, Math.ceil(objKB * 1024 / MSS));
+  const totalPkts = streams * pktsPerStream;
+  const recovery = 1.3 * rtt;                         // ms to detect+retransmit a loss
+
+  // --- setup latency (ms) -------------------------------------------------
+  // TCP handshake (1 RTT) + TLS (1.3 = 1 RTT, 1.2 = 2 RTT); resume shaves TLS.
+  const tcpSetup = resume ? 1 * rtt : (tls12 ? 3 : 2) * rtt;
+  // QUIC folds transport + TLS 1.3 into one flight; 0-RTT on resume.
+  const quicSetup = resume ? 0 : 1 * rtt;
+
+  // --- base transfer (equal for both: same UDP/TCP bandwidth) -------------
+  const cwnd = 10;                                    // packets per RTT (simplified)
+  const baseTransfer = Math.ceil(totalPkts / cwnd) * rtt;
+
+  // --- loss / head-of-line blocking --------------------------------------
+  const lossTotal = totalPkts * loss / 100;          // expected loss events, whole connection
+  const lossPerStream = pktsPerStream * loss / 100;  // expected loss events per stream
+  // TCP: in-order byte stream → EVERY loss stalls ALL streams (HoL).
+  const tcpHoL = lossTotal * recovery;
+  // QUIC: independent streams → only the worst stream's losses matter, and
+  // streams recover in parallel; worst stream ~ mean + a margin.
+  const quicHoL = (lossPerStream + (streams > 1 && loss > 0 ? 0.6 : 0)) * recovery;
+
+  // --- migration ----------------------------------------------------------
+  const migrateTcp = migrate ? tcpSetup + 1000 : 0;  // 4-tuple changes → drop + reconnect + ~1s detect
+  const migrateQuic = migrate ? 0.2 * rtt : 0;       // connection ID survives → path validation only
+
+  const loadTcp = tcpSetup + baseTransfer + tcpHoL + migrateTcp;
+  const loadQuic = quicSetup + baseTransfer + quicHoL + migrateQuic;
+  const speedup = loadQuic > 0 ? loadTcp / loadQuic : 1;
+  const ttfbTcp = tcpSetup + migrateTcp;
+  const ttfbQuic = quicSetup;
+
+  // sweep page-load vs loss for the plot
+  const sweep = React.useMemo(() => {
+    const tcp = [], quic = [];
+    for (let i = 0; i <= 24; i++) {
+      const p = i * 0.4;                              // 0 .. ~9.6 %
+      const lt = totalPkts * p / 100, lps = pktsPerStream * p / 100;
+      tcp.push(tcpSetup + baseTransfer + lt * recovery + migrateTcp);
+      quic.push(quicSetup + baseTransfer + (lps + (streams > 1 && p > 0 ? 0.6 : 0)) * recovery + migrateQuic);
+    }
+    return { tcp, quic };
+  }, [totalPkts, pktsPerStream, tcpSetup, quicSetup, baseTransfer, recovery, migrateTcp, migrateQuic, streams]);
+
+  return (
+    <div>
+      <VizHead idx="NW5" title={L("QUIC 台:同一批请求,TCP+TLS 与 QUIC 各跑一遍", "QUIC bench: the same requests over TCP+TLS and over QUIC")} />
+      <div className="viz-ctrl">
+        <Slider label={L("往返时延 RTT", "Round-trip time")} min={10} max={400} value={rtt} onChange={setRtt} unit=" ms" />
+        <Slider label={L("丢包率", "Packet loss")} min={0} max={10} step={0.2} value={loss} onChange={setLoss} unit="%" />
+        <Slider label={L("并行请求(多路复用流)", "Parallel requests (streams)")} min={1} max={30} value={streams} onChange={setStreams} />
+        <Slider label={L("每个对象大小", "Object size")} min={2} max={200} value={objKB} onChange={setObjKB} unit=" KB" />
+        <Toggle label={L("会话复用(0-RTT)", "Resumption (0-RTT)")} value={resume} onChange={setResume} />
+        <Toggle label={L("传输中切换网络", "Switch networks mid-transfer")} value={migrate} onChange={setMigrate} />
+        <Toggle label={L("TCP 侧用 TLS 1.2", "TLS 1.2 on the TCP side")} value={tls12} onChange={setTls12} />
+      </div>
+
+      <div className="pr-kpi-grid" style={{ marginTop: 14 }}>
+        <Kpi label={L("建连延迟", "Setup latency")} value={`${nf(tcpSetup, 0)} → ${nf(quicSetup, 0)}`} unit=" ms"
+          tone={quicSetup < tcpSetup ? "ok" : ""} hint={L(`TCP+TLS ${resume ? "复用" : tls12 ? "1.2" : "1.3"} vs QUIC${resume ? " 0-RTT" : ""}`, `TCP+TLS ${resume ? "resumed" : tls12 ? "1.2" : "1.3"} vs QUIC${resume ? " 0-RTT" : ""}`)} />
+        <Kpi label={L("首字节时间", "Time to first byte")} value={`${nf(ttfbTcp, 0)} → ${nf(ttfbQuic, 0)}`} unit=" ms" tone={ttfbQuic < ttfbTcp ? "ok" : ""} />
+        <Kpi label={L("队头阻塞代价", "Head-of-line cost")} value={`${nf(tcpHoL, 0)} → ${nf(quicHoL, 0)}`} unit=" ms"
+          tone={tcpHoL > quicHoL * 2 ? "acc" : ""} hint={L(`TCP 每个丢包阻塞全部流`, "TCP: each loss blocks every stream")} />
+        <Kpi label={L("整页加载 · TCP", "Whole page · TCP")} value={nf(loadTcp, 0)} unit=" ms" tone="warn" />
+        <Kpi label={L("整页加载 · QUIC", "Whole page · QUIC")} value={nf(loadQuic, 0)} unit=" ms" tone="ok"
+          hint={L(`快 ${nf(speedup, 2)}×`, `${nf(speedup, 2)}× faster`)} />
+        <Kpi label={L("切换网络", "Network switch")} value={migrate ? (L("TCP 断连", "TCP drops")) : "—"} tone={migrate ? "acc" : ""}
+          hint={migrate ? L(`QUIC 存活(+${nf(migrateQuic, 0)} ms)`, `QUIC survives (+${nf(migrateQuic, 0)} ms)`) : L("打开开关看迁移", "toggle it to see migration")} />
+      </div>
+
+      <div className="pr-grid2" style={{ marginTop: 14 }}>
+        <div>
+          <Label>{L("丢包率 → 整页加载时间(ms)", "Loss → whole-page load time (ms)")}</Label>
+          <LinePlot w={430} h={200} yMin={0}
+            series={[
+              { pts: sweep.tcp, color: C_ACC },
+              { pts: sweep.quic, color: C_PRI },
+            ]}
+            marker={clamp(Math.round(loss / 0.4), 0, 24)}
+            xTicks={[{ i: 0, l: "0%" }, { i: 12, l: "4.8%" }, { i: 24, l: "9.6%" }]}
+            xLabel={L("丢包率", "loss")} yLabel="ms" fmtY={(v) => nf(v, 0)} />
+          <Legend items={[{ color: C_ACC, label: "TCP + TLS / HTTP2" }, { color: C_PRI, label: "QUIC / HTTP3" }]} />
+          <div className="pr-note">{L(
+            "两条曲线的分叉就是队头阻塞。TCP 是一条按序字节流,所以整条连接上的每一个丢包都会拖住全部流——丢包率一上去,整页加载时间暴涨。QUIC 的流互相独立,一条流丢包只拖它自己,曲线几乎是平的。",
+            "The fork between the curves is head-of-line blocking. TCP is one in-order byte stream, so every loss on the whole connection drags all streams — raise the loss and page load explodes. QUIC's streams are independent, so one stream's loss drags only itself and the curve stays nearly flat.")}</div>
+        </div>
+        <div>
+          <Label>{L("QUIC 把哪几件事合并进了一个协议", "What QUIC folds into one protocol")}</Label>
+          <table className="pr-table" style={{ marginTop: 6 }}>
+            <thead><tr><th></th><th>TCP + TLS + HTTP/2</th><th>QUIC + HTTP/3</th></tr></thead>
+            <tbody>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("建连往返", "handshake RTTs")}</td><td className="neg">{tls12 ? 3 : 2}</td><td className="pos">{resume ? 0 : 1}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("多路复用", "multiplexing")}</td><td style={{ textAlign: "left" }}>{L("应用层,受 TCP 阻塞", "app layer, blocked by TCP")}</td><td className="pos" style={{ textAlign: "left" }}>{L("传输层,流独立", "in transport, streams independent")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("队头阻塞", "head-of-line")}</td><td className="neg" style={{ textAlign: "left" }}>{L("全连接", "whole connection")}</td><td className="pos" style={{ textAlign: "left" }}>{L("仅单条流", "one stream only")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("连接标识", "connection id")}</td><td style={{ textAlign: "left" }}>{L("IP:端口四元组", "IP:port four-tuple")}</td><td className="pos" style={{ textAlign: "left" }}>{L("与地址无关的 ID", "address-independent ID")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("加密", "encryption")}</td><td style={{ textAlign: "left" }}>{L("可选(明文亦可)", "optional (cleartext exists)")}</td><td className="pos" style={{ textAlign: "left" }}>{L("强制、内建", "mandatory, built in")}</td></tr>
+              <tr><td className="lbl" style={{ textAlign: "left" }}>{L("运行位置", "runs in")}</td><td className="pos" style={{ textAlign: "left" }}>{L("内核(成熟、省 CPU)", "kernel (mature, cheap)")}</td><td style={{ textAlign: "left" }}>{L("用户态(灵活、费 CPU)", "userspace (flexible, costlier)")}</td></tr>
+            </tbody>
+          </table>
+          <div className="pr-note">{L(
+            "注意最后一行:QUIC 不是全面胜过 TCP。它跑在用户态,CPU 开销更高;UDP 在部分企业网络被限速或封禁。所以 HTTP/3 总是带着 HTTP/2 回退——先用 TCP 连上,再通过 Alt-Svc 头升级到 QUIC。",
+            "Note the last row: QUIC is not a clean win over TCP. It runs in userspace at higher CPU cost, and UDP is throttled or blocked on some enterprise networks. So HTTP/3 always ships an HTTP/2 fallback — connect over TCP first, then upgrade to QUIC via the Alt-Svc header.")}</div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <Note mark="①">{L(
+          "把并行请求调到 15、丢包率调到 3%:看 TCP 的整页加载时间怎么甩开 QUIC。这是真实网页的场景——一个页面要拉几十个资源,而移动网络有几个百分点的丢包。队头阻塞不是理论问题,它就是「网速明明不慢,页面却半天打不开」的成因。",
+          "Set 15 parallel requests and 3% loss and watch TCP's page load pull away from QUIC. This is the real web: a page fetches dozens of resources over a mobile link with a few percent loss. Head-of-line blocking is not theoretical — it is the cause of 'the connection isn't slow but the page takes forever'.")}</Note>
+        <Note mark="②">{L(
+          "打开「会话复用」:QUIC 的建连延迟掉到 0(0-RTT——数据就在第一个包里),而 TCP 即使复用 TLS 也还要一个 TCP 握手的往返。0-RTT 是 QUIC 最亮眼的一手,但有代价:0-RTT 数据可被重放,所以只能用于幂等请求(见 EN1),否则一次「下单」可能被重放成两次。",
+          "Turn on resumption: QUIC's setup drops to 0 (0-RTT — the data is in the first packet), while TCP still needs a TCP-handshake round trip even with TLS resumption. 0-RTT is QUIC's flashiest trick, at a price: 0-RTT data is replayable, so it may only carry idempotent requests (EN1), or one 'place order' could be replayed into two.")}</Note>
+        <Note mark="③" tone="acc">{L(
+          "打开「传输中切换网络」:TCP 连接直接断掉,要重新建连(还得先等它检测到断了);QUIC 连接靠连接 ID 存活,几乎无感。这就是为什么手机从 Wi-Fi 走到街上切到蜂窝时,基于 QUIC 的视频通话不卡而基于 TCP 的会重连——连接的身份从「地址」变成了「一个 ID」。",
+          "Turn on 'switch networks mid-transfer': the TCP connection simply drops and must reconnect (after first waiting to detect the drop), while the QUIC connection survives on its connection ID almost imperceptibly. This is why a QUIC-based video call does not stall when a phone walks from Wi-Fi onto cellular while a TCP-based one reconnects — the connection's identity moved from an address to an id.")}</Note>
+      </div>
+    </div>
+  );
+};
+
 window.__PR_VIZ_2 = {
   modbusLab: ModbusLabViz,
   pollLab: PollLabViz,
@@ -1066,4 +1201,5 @@ window.__PR_VIZ_2 = {
   tcpLab: TcpLabViz,
   tlsLab: TlsLabViz,
   iceLab: IceLabViz,
+  quicLab: QuicLabViz,
 };

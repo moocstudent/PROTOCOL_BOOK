@@ -551,3 +551,95 @@ FIGN["pr25-ice"] = ({ idx }) => {
     </FigFrame>
   );
 };
+
+/* =========================================================
+   NW5 · pr26 — QUIC handshake and head-of-line blocking
+   ========================================================= */
+FIGN["pr26-handshake"] = ({ idx }) => {
+  const L = useL();
+  const rows = [
+    { n: "TCP + TLS 1.2", rtt: 3, k: "m" },
+    { n: "TCP + TLS 1.3", rtt: 2, k: "m" },
+    { n: "QUIC (1-RTT)", rtt: 1, k: "p" },
+    { n: "QUIC 0-RTT " + L("(复用)", "(resumed)"), rtt: 0, k: "a" },
+  ];
+  const X0 = 170, U = 120;
+  return (
+    <FigFrame h={220} idx={idx}
+      cap={L("QUIC 把 TCP 三次握手和 TLS 1.3 握手合并成一次往返。TCP + TLS 1.3 要两个往返才能发出第一个字节(一个给 TCP 握手,一个给 TLS);TLS 1.2 要三个。QUIC 把传输和加密的握手叠在一起,1-RTT;会话复用时甚至能在第一个数据包里带上应用数据,0-RTT。在高延迟链路上(移动网络、跨国),这一到两个往返的差别直接是用户能感觉到的打开速度。",
+        "QUIC merges the TCP three-way handshake and the TLS 1.3 handshake into one round trip. TCP + TLS 1.3 needs two round trips before the first byte (one for the TCP handshake, one for TLS); TLS 1.2 needs three. QUIC overlaps the transport and crypto handshakes into 1-RTT, and on resumption can carry application data in the very first packet — 0-RTT. On a high-latency link (mobile, intercontinental) that one-to-two round-trip difference is load speed the user can feel.")}>
+      <FT x={16} y={24} c="tt">{L("建连往返数", "round trips before first byte")}</FT>
+      {rows.map((r, i) => {
+        const y = 52 + i * 38;
+        return (
+          <g key={i}>
+            <FT x={16} y={y + 20} c="tk">{r.n}</FT>
+            {r.rtt === 0
+              ? <g><rect x={X0} y={y + 4} width={20} height={24} rx="2" className="bx a" /><FT x={X0 + 30} y={y + 20} c="ta">0-RTT · {L("数据即刻发出", "data sent at once")}</FT></g>
+              : Array.from({ length: r.rtt }, (_, k) => (
+                <g key={k}>
+                  <rect x={X0 + k * U} y={y + 4} width={U - 10} height={24} rx="2" className={`bx ${r.k}`} />
+                  <text x={X0 + k * U + (U - 10) / 2} y={y + 20} textAnchor="middle" className="tn">RTT {k + 1}</text>
+                </g>
+              ))}
+            {r.rtt > 0 && <FT x={X0 + r.rtt * U + 6} y={y + 20} c="tm">{r.rtt} ×</FT>}
+          </g>
+        );
+      })}
+      <FT x={16} y={214} c="ts" w={600}>{L("0-RTT 的代价:第一个包里的数据可被重放,所以只能承载幂等请求(见 EN1),否则「下单」可能被重放成两单。",
+        "The price of 0-RTT: the data in the first packet is replayable, so it may carry only idempotent requests (EN1), or 'place order' could be replayed into two.")}</FT>
+    </FigFrame>
+  );
+};
+
+FIGN["pr26-hol"] = ({ idx }) => {
+  const L = useL();
+  const S = 26, GAP = 4;
+  // three streams, one packet lost in stream B
+  const streams = [
+    { name: "A", pkts: [1, 1, 1, 1], lost: -1, k: "p" },
+    { name: "B", pkts: [1, 1, 0, 1], lost: 2, k: "a" },
+    { name: "C", pkts: [1, 1, 1, 1], lost: -1, k: "p" },
+  ];
+  const X0 = 120;
+  return (
+    <FigFrame h={248} idx={idx}
+      cap={L("队头阻塞,一图看清。三条多路复用的流,B 的第 3 个包丢了。上半:TCP 只有一条按序字节流,所以在 B 的丢包被重传补上之前,连 A 和 C 后面已经到达的数据也不能交付——一个丢包冻结了全部三条流。下半:QUIC 的每条流独立确认、独立重传,B 停下等重传,而 A、C 照常前进。这就是 HTTP/3 相对 HTTP/2 在有丢包的网络上更快的全部原因——不是带宽更大,是一条流的意外不再连累其他流。",
+        "Head-of-line blocking in one picture. Three multiplexed streams; the third packet of B is lost. Top: TCP is a single in-order byte stream, so until B's loss is retransmitted, even A's and C's later packets that already arrived cannot be delivered — one loss freezes all three streams. Bottom: QUIC acknowledges and retransmits each stream independently, so B stops to wait while A and C carry on. This is the entire reason HTTP/3 beats HTTP/2 on a lossy network — not more bandwidth, but one stream's mishap no longer dragging the others.")}>
+      <FT x={16} y={24} c="tt">{L("一个丢包,两种后果", "one lost packet, two outcomes")}</FT>
+
+      <FT x={16} y={54} c="tm">TCP / HTTP2</FT>
+      {streams.map((s, si) => (
+        <g key={si}>
+          <FT x={X0 - 14} y={64 + si * (S + GAP) + 17} c="tk" a="end">{s.name}</FT>
+          {s.pkts.map((p, pi) => (
+            <g key={pi}>
+              <rect x={X0 + pi * (S + GAP)} y={64 + si * (S + GAP)} width={S} height={S} rx="2"
+                className={`bx ${p === 0 ? "" : s.k}`} fillOpacity={p === 0 ? 0.15 : (pi >= 2 ? 0.35 : 1)}
+                stroke={p === 0 ? "var(--accent)" : undefined} strokeDasharray={p === 0 ? "3 2" : undefined} />
+              {p === 0 && <text x={X0 + pi * (S + GAP) + S / 2} y={64 + si * (S + GAP) + 17} textAnchor="middle" className="ta">✕</text>}
+            </g>
+          ))}
+        </g>
+      ))}
+      <FT x={X0 + 2 * (S + GAP) - 2} y={64 + 3 * (S + GAP) + 8} c="ta">{L("↑ 丢包后所有流的数据都被冻结,等重传", "↑ after the loss, every stream's data is frozen, waiting")}</FT>
+
+      <line x1={40} x2={620} y1={168} y2={168} className="ln f" />
+      <FT x={16} y={190} c="tp">QUIC / HTTP3</FT>
+      {streams.map((s, si) => (
+        <g key={si}>
+          <FT x={X0 - 14} y={196 + si * (S + GAP) + 17} c="tk" a="end">{s.name}</FT>
+          {s.pkts.map((p, pi) => (
+            <g key={pi}>
+              <rect x={X0 + pi * (S + GAP)} y={196 + si * (S + GAP)} width={S} height={S} rx="2"
+                className={`bx ${p === 0 ? "" : s.k}`} fillOpacity={p === 0 ? 0.15 : 1}
+                stroke={p === 0 ? "var(--accent)" : undefined} strokeDasharray={p === 0 ? "3 2" : undefined} />
+              {p === 0 && <text x={X0 + pi * (S + GAP) + S / 2} y={196 + si * (S + GAP) + 17} textAnchor="middle" className="ta">✕</text>}
+            </g>
+          ))}
+        </g>
+      ))}
+      <FT x={X0 + 4 * (S + GAP) + 6} y={196 + (S + GAP) + 17} c="tp">{L("只有 B 停下,A/C 照常前进", "only B waits; A and C proceed")}</FT>
+    </FigFrame>
+  );
+};

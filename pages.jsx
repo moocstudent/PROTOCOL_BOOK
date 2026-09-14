@@ -318,6 +318,17 @@ const ModulePage = ({ moduleId, progress, nav }) => {
           </div>
         </section>
 
+        {m.arch && typeof Figure !== "undefined" && (
+          <section style={{ padding: "16px 0 0" }}>
+            <div className="sect-head" style={{ marginBottom: 0 }}>
+              <div className="num">§ ARCHITECTURE</div>
+              <div className="title"><span className="cn">{t("arch_title")}</span></div>
+              <div className="aside">{t("arch_aside")}</div>
+            </div>
+            <Figure name={m.arch} />
+          </section>
+        )}
+
         <section style={{ padding: "32px 0 80px" }}>
           <div className="sect-head" style={{ marginBottom: 0 }}>
             <div className="num">§ CHAPTERS</div>

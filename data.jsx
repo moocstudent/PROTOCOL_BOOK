@@ -1,5 +1,7 @@
 /* =========================================================
-   Curriculum data — 8 modules / 24 chapters
+   Curriculum data — 10 modules / 33 chapters
+   (modules IX–X are two end-to-end projects; a module may set
+   `arch` to show one of its figures on the module page)
    ---------------------------------------------------------
    Metadata only (bilingual). The teaching content ("解释")
    for each chapter lives in content/<id>.<lang>.md and is
@@ -80,6 +82,24 @@ const MODULES = [
     description: {
       zh: "最后一个模块讲的是把协议变成系统时才会出现的问题。第一章讲可靠性的真实形状:重试听起来是最简单的补救,但固定间隔重试会在网络恢复的那一秒钟制造惊群、无退避重试会把一次故障放大成一次雪崩、而没有幂等键的重试会让「一次转账」变成三次;设备侧还要处理存储转发——断网期间存多少、恢复后以多快的速度回放、缓冲满了丢新的还是丢旧的。第二章讲调试,这是本书最实用的一章:同一句「设备连不上」,在物理层要看波形、在链路层要看帧、在网络层要抓包、在应用层要看 broker 的 $SYS 主题,而选错层能让你浪费三天。这一章给出一套按层排除的顺序,以及每层最小的工具集——万用表、逻辑分析仪、串口嗅探、tcpdump/Wireshark 过滤表达式、mosquitto_sub。第三章收口:自己设计一个协议。什么时候不该自己设计(大多数时候)、必须先定下来的十来个决定(字节序、版本字段、长度上限、错误码空间、时间基准)、以及那条最贵的经验——协议里唯一不能改的东西,就是你没有为「以后要改」留下的位置。",
       en: "The last module covers what appears only when a protocol becomes a system. Chapter one gives reliability its real shape: retry sounds like the simplest remedy, but fixed-interval retry creates a thundering herd the second the network returns, retry without backoff amplifies one fault into an avalanche, and retry without an idempotency key turns one transfer into three. On the device side there is store-and-forward — how much to keep during an outage, how fast to replay afterwards, and whether a full buffer drops the newest or the oldest. Chapter two covers debugging and is the most immediately useful chapter here: the same sentence, 'the device will not connect', is a waveform question at the physical layer, a framing question at the link layer, a capture question at the network layer and a $SYS topic question at the application layer — and picking the wrong layer costs three days. It gives a layer-by-layer elimination order and the minimum toolset at each: multimeter, logic analyser, serial sniffer, tcpdump and Wireshark filters, mosquitto_sub. Chapter three closes the book by designing a protocol of your own: when not to (usually), the dozen decisions that must be fixed before the first byte (endianness, a version field, maximum length, the error code space, the time base), and the most expensive lesson available — the only thing you cannot change later is the room you did not leave for changing it.",
+    },
+  },
+  {
+    id: "w9", code: "GATE", accent: "primary", level: 3, arch: "pr28-arch",
+    zh: "实战一:全国停车道闸", en: "Project I: A National Parking-Gate Platform",
+    tagline: { zh: "六十四万台设备挂在 Netty 上并不难,难的是付完钱三秒内把那一根杆抬起来。", en: "Hanging 640,000 devices off Netty is the easy part. The hard part is lifting one barrier within three seconds of payment." },
+    description: {
+      zh: "前八个模块讲的是协议本身,最后两个模块把它们放进真实系统。第一个项目是一个全国性的停车场 SaaS 平台:接入 8 万个停车场、每个车场平均 4 条车道、每条车道 2 台保持长连接的设备(道闸控制器与车牌识别相机),合计 64 万条 MQTT 长连接;晚高峰每秒 2.8 万条业务消息,叠加每秒 1 万多条心跳;车主在出口扫描车道上的二维码,在微信或支付宝里打开一个用 Vue 写的 H5 页面付款,付完之后要在 3 秒内抬杆。后端用 Spring Boot 与 Spring Cloud 搭建,接入层是一个用 Netty 自研的 MQTT 接入网关——自研并不是因为 EMQX 不好,而是因为这里要的不是一个通用 broker:设备之间从不互相订阅,上行消息全部桥接进消息队列,下行指令按设备 ID 精确投递,需要实现的只是 MQTT 的一个子集,换来的是对连接、鉴权与路由的完全控制。第一章算容量账,并画出接入层、路由层、业务层与 H5 入口的四层架构;第二章深入 Netty 接入层:线程模型与 pipeline、每条连接的内存、内核参数,以及一个节点宕机时 12.8 万台设备同时重连的那一分钟;第三章走完开闸指令的全链路——支付回调的幂等、为什么 QoS 1 的 PUBACK 不等于杆已经抬起、业务回执与指令过期、设备侧去重,以及网络彻底断掉时仍能出场的离线放行码。",
+      en: "The first eight modules are about protocols; the last two put them inside real systems. The first project is a national parking SaaS platform: 80,000 car parks, four lanes each on average, two devices per lane holding a long-lived connection (the barrier controller and the licence-plate camera) — 640,000 MQTT connections in all. At the evening peak that is 28,000 business messages a second on top of more than 10,000 heartbeats a second. A driver at the exit scans the QR code on the lane, pays inside WeChat or Alipay on an H5 page written in Vue, and expects the barrier to lift within three seconds. The backend is Spring Boot and Spring Cloud, and the access tier is an MQTT gateway built on Netty — not because EMQX is bad, but because what is needed here is not a general broker: devices never subscribe to one another, every uplink message is bridged into a message queue, and every downlink command is addressed to exactly one device id. Only a subset of MQTT has to be implemented, and in exchange you own connections, authentication and routing outright. Chapter one does the capacity arithmetic and draws the four-tier architecture — access, routing, business services and the H5 entry. Chapter two goes inside the Netty tier: threading model and pipeline, memory per connection, kernel parameters, and the minute in which one node dies and 128,000 devices reconnect at once. Chapter three walks the open-gate command end to end — idempotent payment callbacks, why a QoS 1 PUBACK does not mean the barrier has lifted, business acknowledgements and command expiry, de-duplication on the device, and the offline release code that still lets a car out when the network is gone entirely.",
+    },
+  },
+  {
+    id: "w10", code: "PK", accent: "accent", level: 3, arch: "pr31-arch",
+    zh: "实战二:百万用户单词 PK", en: "Project II: Real-Time Word Battles for a Million Players",
+    tagline: { zh: "两个人抢答同一个单词,300 毫秒的网络差距不应该决定谁赢。", en: "Two players race for the same word. Three hundred milliseconds of network should not decide who wins." },
+    description: {
+      zh: "第二个项目是一个英语学习 App 里的实时单词 PK:两名玩家按词书与段位匹配,同时看到同一道题——一个单词和四个释义——每题限时 10 秒,答对且更快的一方拿到更多分数,10 道题决出胜负。客户端是 Android(Kotlin)与 iOS(Swift),后端依然是 Spring Boot 与 Spring Cloud。规模按晚高峰 100 万人同时在线、其中 40% 正在对局来算:20 万个房间同时进行,对战消息每秒 20 万条,再加上 100 万条长连接各自的心跳。和停车项目相比,这里的难点从「连接数」转移到了「时间」:匹配要在等待时长与水平差距之间取舍,判题要在网络延迟不同的两个人之间做到公平,移动端要在运营商 NAT、电池与 iOS/Android 的后台限制之间保住一条长连接。第一章给出架构与容量:Netty WebSocket 长连接网关、按房间亲和的对战服务、Redis 匹配池与排行榜、RocketMQ 结算,以及一个会随时段变化的匹配模拟;第二章设计对战协议:WebSocket 二进制帧里的 Protobuf 信封、服务器权威的判题、用 RTT 补偿抹平网络差距的计时方法与它的作弊边界,以及断线之后按序号续局;第三章写客户端:心跳间隔与 NAT 空闲超时的赛跑、蜂窝网络下一次心跳的真实耗电、App 退到后台之后连接的命运与离线推送,以及 WiFi 与 4G 切换时的快速重连。",
+      en: "The second project is the real-time word battle inside an English-learning app: two players matched by word list and rank see the same question at the same moment — one word and four definitions — with ten seconds per question; a correct answer scores more the faster it arrives, and ten questions decide the match. The clients are Android (Kotlin) and iOS (Swift); the backend is again Spring Boot and Spring Cloud. Size it for an evening peak of one million players online with 40% of them mid-match: 200,000 rooms running at once, 200,000 battle messages a second, plus a heartbeat on each of the million long-lived connections. Compared with the parking project the difficulty moves from the number of connections to time: matchmaking trades waiting against skill gap, judging must be fair between two people on very different networks, and the mobile client must keep one connection alive between carrier NAT, the battery and the background limits of iOS and Android. Chapter one lays out architecture and capacity — a Netty WebSocket connection gateway, a battle service with room affinity, Redis matchmaking pools and leaderboards, RocketMQ settlement — plus a matchmaking simulation that changes with the time of day. Chapter two designs the battle protocol: a Protobuf envelope inside binary WebSocket frames, server-authoritative judging, RTT compensation that takes the network out of the stopwatch and the cheating margin it opens, and resuming a match by sequence number after a drop. Chapter three writes the clients: the race between heartbeat interval and NAT idle timeout, what one heartbeat really costs on a cellular radio, what happens to the connection when the app goes to the background and how offline push fills the gap, and fast reconnection when the phone switches between Wi-Fi and 4G.",
     },
   },
 ];
@@ -665,6 +685,136 @@ const CHAPTERS = [
       { zh: "五组决定:成帧、表示、完整性、语义、演进", en: "Five groups: framing, representation, integrity, semantics, evolution" },
       { zh: "为未来留位置:版本、保留字段与未知项规则", en: "Leaving room: version fields, reserved bits, unknown-item rules" },
       { zh: "24 项设计自评与你的风险画像", en: "The 24-item self-assessment and your risk profile" },
+    ],
+  },
+
+  /* ============ W9 · GATE · 实战一:全国停车道闸 ============ */
+  {
+    id: "pr28", code: "GATE1", moduleId: "w9", difficulty: 3, hours: 6, prereq: ["pr13", "pr14", "pr22"], viz: "parkCapLab",
+    props: ["容量规划", "接入/路由/业务分层", "主题与 ACL", "设备→节点路由表", "延迟预算"],
+    title: { zh: "全国停车道闸:百万连接的架构与容量账", en: "A National Parking-Gate Platform: Architecture and the Capacity Bill" },
+    summary: {
+      zh: "一个全国级的道闸平台,第一件事不是写代码,而是算账——而这笔账会直接决定架构。8 万个车场 × 4 条车道 × 2 台设备 = 64 万条长连接;保活 60 秒意味着即便没有一辆车经过,每秒也有 1 万多个心跳包;晚高峰每条车道每小时 40 辆车、每次过车 8 条消息,又是每秒 2.8 万条业务消息。这些数字告诉你三件事。第一,连接要和业务分开:接入层只做连接、鉴权、编解码和路由,是一组可以横向扩的 Netty 节点;业务逻辑全部放在 Spring Cloud 的服务里,中间用消息队列隔开——车场数翻倍时你扩的是接入节点,计费规则改了你发布的是业务服务。第二,下行需要一张路由表:64 万台设备分散在几个接入节点上,开闸指令必须先查 Redis 里「设备 ID → 节点」这张表,再投递到持有那条连接的节点;这张表本身只有几十 MB,难的是它在节点宕机、设备重连、旧连接未断时的一致性。第三,延迟预算里最大的一块往往不在你的系统里:车主付完钱到平台知道「已支付」,如果干等支付渠道的异步通知,这一步的 P99 就可能要 3 秒,Netty 再快也来不及;改成 H5 拿到支付成功后由后端主动查单,整条链路的 P99 才能回到 2 秒以内。本章的报文台是一张会算账的容量规划表:改车场数、车道数、过车频率、保活间隔、单节点连接上限,看连接数、心跳与业务消息速率、接入节点数、路由表内存、消息队列分区数,以及一条从付款到抬杆的延迟瀑布。",
+      en: "The first task on a national barrier platform is not code but arithmetic — and the arithmetic decides the architecture. 80,000 car parks × 4 lanes × 2 devices is 640,000 long-lived connections. A 60-second keep-alive means more than ten thousand heartbeats a second even when no car moves; at the evening peak, 40 cars an hour per lane at 8 messages per pass adds 28,000 business messages a second. Those numbers say three things. First, connections must be separated from business logic: the access tier does connections, authentication, codecs and routing and nothing else, as a horizontally scalable set of Netty nodes, while the business lives in Spring Cloud services with a message queue between the two — doubling the number of car parks means adding access nodes, and changing a tariff means deploying a service. Second, downlink needs a route table: with 640,000 devices spread across several access nodes, an open-gate command must first look up 'device id → node' in Redis and then be delivered to the node holding that connection. The table itself is a few tens of megabytes; the hard part is keeping it consistent while nodes die, devices reconnect and stale connections linger. Third, the largest slice of the latency budget is often outside your system: if the platform waits for the payment channel's asynchronous notification to learn that the driver has paid, the P99 of that step alone can be three seconds and no amount of Netty tuning will save you — have the backend query the order actively as soon as the H5 page reports success, and the P99 of the whole chain drops back under two seconds. The bench is a capacity plan that does the sums: change the number of car parks, lanes, passes per hour, the keep-alive and the per-node connection ceiling, and read connections, heartbeat and business message rates, access nodes, route-table memory, queue partitions and a latency waterfall from payment to lifted barrier.",
+    },
+    objectives: [
+      { zh: "从车场规模推算连接数、心跳与业务消息速率", en: "Derive connections, heartbeat and business message rates from the size of the estate" },
+      { zh: "画出接入层、路由层、业务层与 H5 入口的职责边界", en: "Draw the boundaries between access tier, routing tier, business services and the H5 entry" },
+      { zh: "设计上下行主题、ACL 与「设备 ID → 节点」路由表", en: "Design uplink and downlink topics, ACLs and the device-to-node route table" },
+      { zh: "给「付款到抬杆」做一份延迟预算并找出最大的那一块", en: "Build a latency budget from payment to barrier and find its largest slice" },
+    ],
+    outline: [
+      { zh: "场景与规模:64 万条连接从哪来", en: "The scenario and its size: where 640,000 connections come from" },
+      { zh: "四层架构:接入、路由、业务、入口", en: "Four tiers: access, routing, business, entry" },
+      { zh: "主题命名、ACL 与路由表", en: "Topic names, ACLs and the route table" },
+      { zh: "延迟预算:付款到抬杆的每一毫秒", en: "The latency budget: every millisecond from payment to barrier" },
+    ],
+  },
+  {
+    id: "pr29", code: "GATE2", moduleId: "w9", difficulty: 3, hours: 7, prereq: ["pr11", "pr12", "pr28"], viz: "nettyLab",
+    props: ["EventLoop 与 pipeline", "每连接内存", "内核与句柄", "CONNECT 鉴权瓶颈", "重连风暴与准入控制"],
+    title: { zh: "Netty MQTT 接入层:单节点十几万连接与一次节点宕机", en: "The Netty MQTT Access Tier: 128,000 Connections a Node and the Day One Dies" },
+    summary: {
+      zh: "接入层是整个平台里唯一一个「连接数就是负载」的地方。本章从一个 Netty 节点的内部讲起,再讲它和兄弟节点一起挨过一次故障。线程模型:1 个 boss 线程只负责 accept,worker 事件循环线程(通常是 CPU 核数的两倍)负责所有连接的读写,而第一条铁律是永远不要在事件循环里做阻塞调用——一次同步的数据库查询,会让这个线程上的几千条连接同时卡住。pipeline 的顺序是 SslHandler → IdleStateHandler → MqttDecoder/MqttEncoder → 鉴权 → 业务处理器,解码器必须设置最大报文长度,否则一个坏长度就是一次拒绝服务。每条连接的内存是容量的另一半:明文大约 10 KB,用 JDK 的 SSLEngine 做 TLS 会涨到 48 KB 左右,换成 netty-tcnative 的 OpenSSL 大约 24 KB——同样一台机器能扛的连接数因此差出一倍。再往下是内核:文件句柄上限、somaxconn、TCP 缓冲区默认值,以及压测时客户端那一侧的源端口耗尽。然后是本章的重点:一个节点宕机的那一分钟。进程崩溃时,12.8 万台设备几乎在同一秒收到 RST 并同时重连;如果 CONNECT 鉴权要远程调用设备服务、而它每秒只能处理 6 千次,那么大多数设备会在 10 秒超时之前排不到号,超时后又立刻重试,服务端还在为已经放弃的连接做 TLS 握手——这就是「重连风暴」把一次单点故障放大成全面瘫痪的方式。解法是三件事的组合:本地验签让鉴权不再依赖远程调用,按预计排队时间做准入控制,把昂贵的超时变成廉价的拒绝,以及客户端的退避加抖动。报文台模拟这一分钟,并同时给出单节点内存与故障转移后的容量检查;Spring Boot 一侧负责节点的生命周期——先从 Nacos 摘掉流量,再按速率优雅地断开连接。",
+      en: "The access tier is the one place in the platform where the number of connections is the load. This chapter starts inside a single Netty node and then follows it through a failure alongside its siblings. The threading model: one boss thread only accepts, worker event loops — usually twice the CPU count — do every read and write for every connection, and the first iron rule is never to block an event loop, because one synchronous database call stalls thousands of connections on that thread at once. The pipeline runs SslHandler → IdleStateHandler → MqttDecoder/MqttEncoder → authentication → the business handler, and the decoder must be given a maximum message size or one bad length becomes a denial of service. Memory per connection is the other half of capacity: about 10 KB in plaintext, around 48 KB when TLS runs on the JDK's SSLEngine, about 24 KB with OpenSSL through netty-tcnative — so the same machine carries twice as many connections with one choice as with the other. Below that is the kernel: file-descriptor limits, somaxconn, TCP buffer defaults, and source-port exhaustion on the load-generator side of a test. Then the heart of the chapter: the minute a node dies. When a process crashes, 128,000 devices receive an RST in the same second and all reconnect at once; if CONNECT authentication makes a remote call to a device service that handles 6,000 requests a second, most of them cannot be served before their 10-second timeout, they retry immediately, and the server is still doing TLS handshakes for connections whose clients have already given up — that is how a reconnect storm turns one failed node into a platform-wide outage. The cure combines three things: local signature verification so authentication needs no remote call, admission control by predicted queueing time so expensive timeouts become cheap refusals, and client backoff with jitter. The bench simulates that minute alongside a memory check for one node and a capacity check after failover; on the Spring Boot side the node's lifecycle does the rest — deregister from Nacos first, then close connections gracefully at a controlled rate.",
+    },
+    objectives: [
+      { zh: "说清 boss/worker 事件循环与「不阻塞事件循环」这条铁律", en: "Explain boss and worker event loops and the rule never to block one" },
+      { zh: "按 TLS 实现估算每连接内存并定出单节点连接上限", en: "Estimate memory per connection by TLS implementation and set a per-node ceiling" },
+      { zh: "调好支撑几十万连接所需的内核与 JVM 参数", en: "Tune the kernel and JVM for hundreds of thousands of connections" },
+      { zh: "用本地验签、准入控制与抖动化解节点宕机后的重连风暴", en: "Defuse the reconnect storm after a node failure with local verification, admission control and jitter" },
+    ],
+    outline: [
+      { zh: "线程模型与 pipeline:谁在哪个线程上做什么", en: "Threads and pipeline: who does what on which thread" },
+      { zh: "每条连接的内存、句柄与内核参数", en: "Memory, file descriptors and kernel parameters per connection" },
+      { zh: "节点宕机的那一分钟:重连风暴与鉴权瓶颈", en: "The minute a node dies: the reconnect storm and the authentication bottleneck" },
+      { zh: "Spring Boot 集成:生命周期、摘流量与优雅下线", en: "Spring Boot integration: lifecycle, draining and graceful shutdown" },
+    ],
+  },
+  {
+    id: "pr30", code: "GATE3", moduleId: "w9", difficulty: 3, hours: 6, prereq: ["pr14", "pr22", "pr28"], viz: "gateCmdLab",
+    props: ["支付回调幂等", "PUBACK ≠ 已抬杆", "业务回执与过期", "指令去重", "离线放行码", "Vue H5 状态机"],
+    title: { zh: "开闸指令全链路:从 H5 扫码支付到抬杆", en: "The Open-Gate Command End to End: From an H5 Payment to a Lifted Barrier" },
+    summary: {
+      zh: "车主在出口扫码、付款、等杆——在他看来这是一个动作,在系统里这是一条跨越七个组件、三种协议的链路:H5 页面经网关调订单服务查费,调起微信或支付宝付款,支付服务确认到账,指令服务查路由表,把开闸指令投递到持有这台道闸连接的 Netty 节点,节点用 MQTT 发给道闸控制器,控制器驱动继电器抬杆,再把结果一路回传给那张 H5 页面。本章把这条链路上每一个会出错的地方都走一遍。支付回调会重复——支付渠道在没收到你的确认时会反复通知,所以订单状态必须用条件更新(只有「未支付」才能变成「已支付」)来保证只生成一条开闸指令,否则一次付款会开两次闸,而第二次正好放走后面那辆没付钱的车。QoS 1 不够——PUBACK 只说明控制器上的 MQTT 库收到了报文,不说明杆抬起来了;更糟的是移动网络上的「半开连接」:服务端以为连接还活着,指令写进一个已经死掉的 socket,等设备在几十秒后发现断线、重连、会话补发时杆才抬起来,而车主早就叫了值班员。所以指令需要业务回执,需要过期时间(过期的指令宁可丢弃也不能迟到执行),需要设备侧按指令 ID 去重;车辆驶入出口时主动探活一次,能在车主付款之前就把大多数半开连接修好。最后一道保险是离线放行码:H5 页面展示一个服务端签名、带过期时间的码,车道扫码器在本地验签后放行——即便整条网络链路都断了,车也出得去。报文台对一万次出场做蒙特卡洛:切换四个可靠性级别,看 3 秒抬杆率、被卡住的车辆、迟到开闸和重复开闸各是多少。",
+      en: "At the exit a driver scans, pays and waits for the barrier. To the driver that is one action; inside the system it is a chain across seven components and three protocols: the H5 page asks the order service for the fee through the gateway and invokes WeChat or Alipay, the payment service confirms the money arrived, the command service looks up the route table and hands an open-gate command to the Netty node holding that barrier's connection, the node sends it over MQTT to the controller, the controller fires a relay, and the result travels all the way back to the H5 page. This chapter walks every place on that chain that can fail. Payment callbacks repeat — a channel that has not seen your acknowledgement notifies again and again — so the order must move with a conditional update, to paid and only from unpaid, to guarantee a single command; otherwise one payment opens the barrier twice and the second opening lets the unpaid car behind slip out. QoS 1 is not enough: a PUBACK proves the controller's MQTT library received the packet, not that the barrier lifted. Worse is the half-open connection on a mobile network: the server believes the link is alive and writes the command into a dead socket, and the barrier lifts tens of seconds later when the device notices, reconnects and receives the session redelivery — long after the driver has called the attendant. So commands need a business acknowledgement, an expiry (an expired command is discarded rather than executed late) and de-duplication by command id on the device, and probing the connection when a car arrives at the exit repairs most half-open links before the driver has even paid. The last line of defence is the offline release code: the H5 page shows a code signed by the server with an expiry, the lane scanner verifies it locally and lets the car out — even when the whole network path is down. The bench runs a Monte Carlo over ten thousand exits: switch between four reliability levels and read the three-second lift rate, stranded cars, late openings and double openings.",
+    },
+    objectives: [
+      { zh: "用条件更新让重复的支付回调只产生一条指令", en: "Make duplicate payment callbacks produce exactly one command with a conditional update" },
+      { zh: "解释为什么 PUBACK 不等于执行成功,并设计业务回执与过期", en: "Explain why a PUBACK is not execution, and design business acks with expiry" },
+      { zh: "在设备侧实现指令去重与离线放行码验签", en: "Implement command de-duplication and offline release-code verification on the device" },
+      { zh: "用 Vue 写出一个能处理超时与求助的 H5 支付页状态机", en: "Write a Vue H5 payment page whose state machine handles timeouts and asking for help" },
+    ],
+    outline: [
+      { zh: "一次出场的全链路:七个组件、三种协议", en: "One exit end to end: seven components, three protocols" },
+      { zh: "支付回调的幂等与订单状态机", en: "Idempotent payment callbacks and the order state machine" },
+      { zh: "QoS 1 之后:半开连接、业务回执、过期与去重", en: "Beyond QoS 1: half-open connections, business acks, expiry and de-duplication" },
+      { zh: "H5 页面与离线放行码", en: "The H5 page and the offline release code" },
+    ],
+  },
+
+  /* ============ W10 · PK · 实战二:百万用户单词 PK ============ */
+  {
+    id: "pr31", code: "PK1", moduleId: "w10", difficulty: 3, hours: 6, prereq: ["pr15", "pr20", "pr28"], viz: "matchLab",
+    props: ["峰值在线与房间数", "长连接网关", "房间亲和与快照", "匹配池与扩窗", "机器人兜底"],
+    title: { zh: "百万用户单词 PK:架构、容量与匹配", en: "Word Battles for a Million Players: Architecture, Capacity and Matchmaking" },
+    summary: {
+      zh: "单词 PK 的规模感和停车项目完全不同:连接数一样是百万级,但每条连接上的节奏快得多——一局 10 道题、每题平均 8 秒,两名玩家之间每秒都有消息往返。按晚高峰 100 万在线、40% 在对局中计算,就是 20 万个房间、每秒 20 万条对战消息,外加每秒 5000 名玩家进入匹配池。本章先把系统切开。长连接网关(conn-gateway)用 Netty 承载 WebSocket,只做鉴权、编解码和「用户 ID → 网关节点」的路由登记,不懂任何游戏规则;对战服务(battle-service)是有状态的,一个房间的全部状态——题目、计时器、双方得分——都在一个节点的一个单线程执行器里,所以房间必须按 roomId 做一致性哈希亲和,节点宕机时靠 Redis 里的快照迁移;匹配、词库、排行榜和结算则是普通的无状态 Spring Cloud 服务,结算通过 RocketMQ 异步完成,排行榜用 Redis 有序集合按词书与周分榜。然后是本章的第二个主题:匹配。玩家必须按词书分池(小学词汇和雅思词汇不能配到一起),池内按段位就近配对;配对规则的核心是「扩窗」——初始只接受分差 50 以内的对手,每多等一秒窗口扩大一些,等得越久越愿意接受更大的分差,超过一定时间还没人,就给一个机器人对手。这个取舍在晚高峰几乎不存在(池子厚,零点几秒就能配到势均力敌的人),在凌晨三点却非常尖锐。报文台左边是容量表,右边是一个真实运行的匹配池模拟:切换时段、分池数、初始窗口、扩窗速度和机器人兜底时间,看平均等待、P95 等待、平均分差、强者预期胜率和机器人对局占比。",
+      en: "Scale feels different in the word battle than in the parking project: again a million connections, but a much faster rhythm on each — ten questions a match, eight seconds a question on average, and traffic between two players every second. At an evening peak of a million players online with 40% mid-match that is 200,000 rooms, 200,000 battle messages a second, and 5,000 players a second entering matchmaking. The chapter first cuts the system apart. The connection gateway carries WebSocket on Netty and does authentication, codecs and 'user id → gateway node' route registration, knowing nothing about the game. The battle service is stateful: everything about a room — its questions, its timers, both scores — lives on one node inside one single-threaded executor, so rooms need consistent-hash affinity on roomId and a snapshot in Redis to migrate when a node dies. Matchmaking, word lists, leaderboards and settlement are ordinary stateless Spring Cloud services; settlement runs asynchronously over RocketMQ, and leaderboards are Redis sorted sets partitioned by word list and week. The second theme is matchmaking itself. Players must be pooled by word list — a primary-school vocabulary cannot be matched against IELTS — and paired by nearest rating inside a pool. The heart of the rule is the widening window: at first accept only an opponent within 50 points, widen a little for every second of waiting so that the longer you wait the bigger the gap you accept, and past a limit hand over a bot. At the evening peak that trade barely exists — pools are deep and an even opponent turns up in a fraction of a second — and at three in the morning it is sharp. The bench puts a capacity table beside a matchmaking pool that actually runs: change the time of day, the number of pools, the initial window, the widening rate and the bot timeout, and read the mean and P95 wait, the mean rating gap, the favourite's expected win rate and the share of matches against bots.",
+    },
+    objectives: [
+      { zh: "从在线人数推算房间数、消息速率与各层节点数", en: "Derive rooms, message rates and node counts per tier from players online" },
+      { zh: "区分无状态服务与有状态的房间服务,并为后者设计亲和与迁移", en: "Separate stateless services from the stateful room service, and give the latter affinity and failover" },
+      { zh: "实现按词书分池、就近配对、扩窗与机器人兜底的匹配", en: "Implement matchmaking with per-word-list pools, nearest pairing, a widening window and a bot fallback" },
+      { zh: "解释匹配参数在高峰与凌晨为什么需要不同的取值", en: "Explain why matchmaking parameters need different values at peak and at 3 a.m." },
+    ],
+    outline: [
+      { zh: "规模:100 万在线变成多少房间与消息", en: "Scale: what a million players online turns into" },
+      { zh: "服务切分:长连接网关、房间服务与无状态服务", en: "The split: connection gateway, room service and stateless services" },
+      { zh: "房间亲和、快照与节点故障", en: "Room affinity, snapshots and node failure" },
+      { zh: "匹配池:分池、扩窗与机器人兜底", en: "The matchmaking pool: pools, widening windows and bots" },
+    ],
+  },
+  {
+    id: "pr32", code: "PK2", moduleId: "w10", difficulty: 3, hours: 7, prereq: ["pr19", "pr20", "pr31"], viz: "battleLab",
+    props: ["WebSocket + Protobuf 帧", "服务器权威", "RTT 补偿计时", "作弊边界", "断线续局"],
+    title: { zh: "实时对战协议:Protobuf 帧、服务器权威与公平计时", en: "The Battle Protocol: Protobuf Frames, Server Authority and Fair Timing" },
+    summary: {
+      zh: "对战协议要同时满足三件事:快、公平、断线能续。帧设计先行:客户端与网关之间是 WebSocket 二进制帧,每一帧里是一个 Protobuf 信封——序号、确认号、消息类型、服务器时间戳,再用 oneof 装载具体消息(题目、作答、本题结果、续局、快照)。序号让断线重连有了依据:客户端带着最后收到的序号回来,服务端从房间的事件日志里补发缺口,缺口太大就直接发一份快照。判题必须由服务器做:正确答案不下发给客户端,题目的下发时刻、截止时间和计分全部以服务器为准,否则抓包改一个字节就能百分之百答对。最难的是「谁更快」:如果按服务器收到作答的先后判断,WiFi 上 40 毫秒 RTT 的玩家天然领先 4G 上 300 毫秒 RTT 的玩家,在两人反应时间接近时,大约每十道题就有一道判错谁更快;如果相信客户端自己上报的用时,判断最准,但作弊者只需要把这个数改小。折中的做法是 RTT 补偿:服务器用「收到时间 − 下发时间 − 估计的往返时延」作为用时,并给补偿设一个上限;客户端上报的用时只在与服务器观测一致的区间内被采纳。上限越高,弱网玩家越公平,作弊者能伪造的空间也越大;而如果 RTT 是用应用层 ping 测的,作弊者故意拖慢 pong 就能把自己的估计值抬到上限,改用内核 TCP_INFO 里的 RTT 则难以伪造。报文台对四千道对抢题做蒙特卡洛:调两名玩家的 RTT、抖动、补偿上限、RTT 来源,打开或关闭作弊者,四种判题策略的错判率、低延迟一方的胜率与平均计时误差并排给出。",
+      en: "A battle protocol has to be fast, fair and resumable at once. Framing comes first: between client and gateway run binary WebSocket frames, each carrying one Protobuf envelope — sequence number, acknowledgement number, message type, server timestamp — with a oneof holding the actual message (question, answer, round result, resume, snapshot). The sequence number is what makes reconnection possible: the client comes back with the last sequence it saw, the server replays the gap from the room's event log, and if the gap is too large it sends a snapshot instead. Judging must happen on the server: the correct answer is never sent to the client, and the moment a question is sent, its deadline and the scoring all belong to the server — otherwise one edited byte in a capture wins every question. The hard part is 'who was faster'. Judge by the order answers reach the server and a player on Wi-Fi with a 40 ms RTT beats a player on 4G with a 300 ms RTT by default; when two reaction times are close, roughly one question in ten is awarded to the wrong player. Trust the time the client reports and judging becomes nearly exact — until a cheater simply reports a smaller number. The compromise is RTT compensation: the server takes received time minus sent time minus the estimated round trip, with a cap on the compensation, and accepts a client-reported time only inside the range the server's own observation allows. A higher cap is fairer to players on weak networks and gives cheaters more room to forge; and if the RTT is measured with application-level pings, a cheater who delays pongs can raise the estimate to the cap, whereas the RTT in the kernel's TCP_INFO is hard to fake. The bench runs a Monte Carlo over four thousand head-to-head questions: set both players' RTT and jitter, the compensation cap and the RTT source, switch a cheater on or off, and compare four judging strategies side by side on wrong-winner rate, the low-latency player's win rate and mean timing error.",
+    },
+    objectives: [
+      { zh: "设计带序号与确认号的 Protobuf 信封及其消息类型", en: "Design a Protobuf envelope with sequence and acknowledgement numbers and its message types" },
+      { zh: "说明服务器权威判题需要把哪些东西留在服务端", en: "State what server-authoritative judging must keep on the server" },
+      { zh: "用 RTT 补偿与区间校验计算公平的作答用时", en: "Compute a fair answer time with RTT compensation and range checks" },
+      { zh: "实现按序号补发或快照恢复的断线续局", en: "Implement resuming a match by replaying from a sequence number or restoring a snapshot" },
+    ],
+    outline: [
+      { zh: "帧设计:WebSocket 二进制帧里的 Protobuf 信封", en: "Framing: a Protobuf envelope in binary WebSocket frames" },
+      { zh: "服务器权威:答案、计时与计分都不下发", en: "Server authority: answers, timers and scores stay on the server" },
+      { zh: "公平计时:到达顺序、客户端用时与 RTT 补偿", en: "Fair timing: arrival order, client time and RTT compensation" },
+      { zh: "断线续局:事件日志、补发与快照", en: "Resuming after a drop: event log, replay and snapshot" },
+    ],
+  },
+  {
+    id: "pr33", code: "PK3", moduleId: "w10", difficulty: 3, hours: 6, prereq: ["pr25", "pr22", "pr32"], viz: "mobileLab",
+    props: ["NAT 空闲超时", "自适应心跳", "蜂窝射频耗电", "前后台与推送", "网络切换重连"],
+    title: { zh: "Android 与 iOS 客户端:心跳、耗电、前后台与推送", en: "The Android and iOS Clients: Heartbeats, Battery, Background and Push" },
+    summary: {
+      zh: "服务端能扛住一百万条连接,不代表手机能把一条连接保持住。移动端的长连接活在三股力量之间。第一是运营商和路由器的 NAT:一条 TCP 连接在 NAT 设备上占一条映射,一段时间没有流量映射就会被回收,而两端都不会收到任何通知——服务端以为你在线,你以为自己在线,邀请消息却发进了黑洞。不同网络的 NAT 空闲超时差别很大,家用 WiFi 可能十分钟,严格的运营商网络三分钟,一些老旧设备不到一分钟,所以固定心跳间隔只能迁就最严格的那种网络。第二是电池:在蜂窝网络上,一次心跳哪怕只有几个字节,也会把射频从空闲唤醒到连接态,再在「拖尾」状态里多耗十秒左右的电,每次心跳的真实代价是焦耳而不是字节;心跳间隔从 240 秒降到 30 秒,耗电大约涨到八倍,服务端每秒要处理的心跳也从四千多个变成三万多个。解法是自适应心跳:按网络类型记住一个能活下来的最大间隔,逐步试探,失败一次就退回并锁定。第三是操作系统:iOS 在 App 退到后台几秒后就会挂起进程,连接随之断开;Android 有 Doze 与各家厂商的后台限制;所以好友邀请、对局提醒必须走离线推送——APNs、FCM,以及在国内安卓上必须接入的各厂商推送通道——长连接只在前台负责实时对战。最后是网络切换:WiFi 与 4G 之间切换时旧连接不会优雅地关闭,客户端要监听网络变化主动重连,并用 TLS 会话恢复与续局序号把重连做到用户无感。报文台用一组示例网络分布,计算固定心跳与自适应心跳的静默断连比例、盲区时长、每小时耗电和服务端心跳量。",
+      en: "A server that holds a million connections does not mean a phone can keep one. A mobile long-lived connection lives between three forces. First, carrier and router NAT: a TCP connection occupies a mapping on the NAT device, a mapping without traffic is reclaimed after a while, and neither end is told — the server thinks you are online, you think you are online, and the invitation goes into a black hole. NAT idle timeouts differ widely: a home router may allow ten minutes, a strict carrier three, some legacy equipment less than one, so a fixed heartbeat interval can only accommodate the strictest network. Second, the battery: on cellular a heartbeat of a few bytes still wakes the radio from idle into the connected state and then holds it in a high-power tail for about ten seconds, so the real price of a heartbeat is measured in joules rather than bytes; going from 240 seconds to 30 multiplies the energy roughly eightfold and the server's heartbeat load from about four thousand a second to more than thirty thousand. The fix is an adaptive heartbeat: remember, per network type, the longest interval that survives, probe upwards step by step, and on the first failure fall back and lock. Third, the operating system: iOS suspends an app a few seconds after it goes to the background and its connection goes with it, and Android has Doze plus every vendor's own background limits — so friend invitations and match reminders must travel by offline push (APNs, FCM, and on Android in mainland China the vendor push channels you must integrate), while the long-lived connection handles only live battles in the foreground. Last, network switches: moving between Wi-Fi and 4G never closes the old connection politely, so the client must watch for network changes, reconnect proactively, and use TLS session resumption plus the resume sequence to make reconnection invisible. The bench computes, for an example mix of networks, the silent-drop share, blind-window length, battery per hour and server heartbeat load for fixed and adaptive heartbeats.",
+    },
+    objectives: [
+      { zh: "解释 NAT 空闲超时如何造成两端都不知情的静默断连", en: "Explain how NAT idle timeouts cause a silent drop neither end notices" },
+      { zh: "计算心跳间隔对电池与服务端的双重代价", en: "Compute the double cost of a heartbeat interval, on the battery and on the server" },
+      { zh: "实现按网络类型记忆的自适应心跳", en: "Implement an adaptive heartbeat remembered per network type" },
+      { zh: "为 iOS 与 Android 设计前后台切换、离线推送与网络切换后的重连", en: "Design foreground/background handling, offline push and post-switch reconnection for iOS and Android" },
+    ],
+    outline: [
+      { zh: "NAT 空闲超时:连接为什么会悄悄死掉", en: "NAT idle timeouts: why connections die quietly" },
+      { zh: "心跳的真实代价:射频拖尾与服务端负载", en: "The real price of a heartbeat: radio tails and server load" },
+      { zh: "自适应心跳与网络切换", en: "Adaptive heartbeats and network switches" },
+      { zh: "后台与推送:APNs、FCM 与厂商通道", en: "Background and push: APNs, FCM and vendor channels" },
     ],
   },
 ];

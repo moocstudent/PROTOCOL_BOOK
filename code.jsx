@@ -19,7 +19,7 @@ const CODE_RE = {
   py: /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   sh: /(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   c: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|<[a-z_0-9\/]+\.h>)|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
-  java: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
+  java: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|(@?[A-Za-z_][A-Za-z0-9_]*)/g,
   js: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   proto: /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*")|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
   go: /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|`(?:[^`])*`|'(?:\\.|[^'\\\n])*')|(\b\d[\w.]*)|([A-Za-z_][A-Za-z0-9_]*)/g,
@@ -36,7 +36,8 @@ function highlight(src, k) {
     if (m[1]) out += `<span class="cm">${escHtml(m[1])}</span>`;
     else if (m[2]) out += `<span class="st">${escHtml(m[2])}</span>`;
     else if (m[3]) out += `<span class="nu">${escHtml(m[3])}</span>`;
-    else if (m[4]) out += kws.has(m[4]) ? `<span class="kw">${m[4]}</span>` : escHtml(m[4]);
+    // "<tag" (vue/xml) and "@Annotation" (java/kotlin/swift) tokens are coloured like keywords
+    else if (m[4]) out += (kws.has(m[4]) || m[4][0] === "<" || m[4][0] === "@") ? `<span class="kw">${escHtml(m[4])}</span>` : escHtml(m[4]);
     last = m.index + m[0].length;
   }
   out += escHtml(src.slice(last));

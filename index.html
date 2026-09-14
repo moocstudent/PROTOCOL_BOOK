@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>通信协议 · wires &amp; words</title>
-<meta name="description" content="中英双语的通信协议自学教程:成帧与消息边界、字节序与位域、校验和与 CRC、UART/RS-232、RS-485 差分总线、I²C/SPI/1-Wire、Modbus RTU 与 TCP、CAN 与 CANopen、以太网与 IP 封装、TCP 与 UDP、TLS/DTLS、MQTT 的 QoS 与遗嘱与会话、CoAP/HTTP/WebSocket、BLE/GATT、LoRaWAN 与 NB-IoT、Zigbee/Thread/Matter、JSON/CBOR/Protobuf、gRPC、NTP/PTP、重试与幂等、抓包调试、自有协议设计。每章先在「报文台」上把字节拆一遍,再读「解释」,最后看 Python / Java / C 三种语言的实现。A bilingual course on wire protocols — MQTT, RS-485, Modbus, CAN, CoAP, LoRaWAN and the rest — every chapter opens with a live bench and closes with code in Python, Java and C." />
+<meta name="description" content="中英双语的通信协议自学教程:成帧与消息边界、字节序与位域、校验和与 CRC、UART/RS-232、RS-485 差分总线、I²C/SPI/1-Wire、Modbus RTU 与 TCP、CAN 与 CANopen、以太网与 IP 封装、TCP 与 UDP、TLS/DTLS、MQTT 的 QoS 与遗嘱与会话、CoAP/HTTP/WebSocket、BLE/GATT、LoRaWAN 与 NB-IoT、Zigbee/Thread/Matter、JSON/CBOR/Protobuf、gRPC、NTP/PTP、重试与幂等、抓包调试、自有协议设计。每章先在「报文台」上把字节拆一遍,再读「解释」,最后看 Python / Java / C 三种语言的实现。A bilingual course on wire protocols — MQTT, RS-485, Modbus, CAN, CoAP, LoRaWAN and the rest — every chapter opens with a live bench and closes with code in Python, Java and C. 最后两个模块是项目实战:Netty MQTT + Spring Cloud 的全国停车道闸平台(Vue H5 扫码支付入口),以及 Android/iOS 百万用户实时单词 PK。The last two modules are projects: a national parking-gate platform on Netty MQTT and Spring Cloud with a Vue H5 entry, and real-time word battles for a million players on Android and iOS." />
 
 <!-- Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,8 +14,8 @@
   rel="stylesheet"
 />
 
-<link rel="stylesheet" href="styles.css?v=4" />
-<link rel="stylesheet" href="proto.css?v=4" />
+<link rel="stylesheet" href="styles.css?v=5" />
+<link rel="stylesheet" href="proto.css?v=5" />
 </head>
 <body>
   <div id="root"></div>
@@ -32,19 +32,28 @@
        and figures*.jsx use, viz3.jsx defines the VIZ registry + <Viz>,
        figures3.jsx defines <Figure>, and code.jsx defines <CodeLab> — all of
        which pages.jsx renders).
-       ?v is bumped on each release to bust the Babel transform cache. -->
-  <script type="text/babel" src="i18n.jsx?v=4"></script>
-  <script type="text/babel" src="data.jsx?v=4"></script>
-  <script type="text/babel" src="viz.jsx?v=4"></script>
-  <script type="text/babel" src="viz2.jsx?v=4"></script>
-  <script type="text/babel" src="viz3.jsx?v=4"></script>
-  <script type="text/babel" src="viz4.jsx?v=4"></script>
-  <script type="text/babel" src="figures.jsx?v=4"></script>
-  <script type="text/babel" src="figures2.jsx?v=4"></script>
-  <script type="text/babel" src="figures3.jsx?v=4"></script>
-  <script type="text/babel" src="code.jsx?v=4"></script>
-  <script type="text/babel" src="code2.jsx?v=4"></script>
-  <script type="text/babel" src="pages.jsx?v=4"></script>
-  <script type="text/babel" src="app.jsx?v=4"></script>
+       ?v is bumped on each release to bust the Babel transform cache.
+       The code*.jsx listings are tagged templates (String.raw / listing):
+       they load with the react preset only, so the browser keeps them
+       native. Under the default preset Babel caches each template in a
+       global `var _templateObjectN`, and because every script shares one
+       global scope, later files silently reused earlier files' listings. -->
+  <script type="text/babel" src="i18n.jsx?v=8"></script>
+  <script type="text/babel" src="data.jsx?v=8"></script>
+  <script type="text/babel" src="viz.jsx?v=8"></script>
+  <script type="text/babel" src="viz2.jsx?v=8"></script>
+  <script type="text/babel" src="viz3.jsx?v=8"></script>
+  <script type="text/babel" src="viz4.jsx?v=8"></script>
+  <script type="text/babel" src="viz5.jsx?v=8"></script>
+  <script type="text/babel" src="viz6.jsx?v=8"></script>
+  <script type="text/babel" src="figures.jsx?v=8"></script>
+  <script type="text/babel" src="figures2.jsx?v=8"></script>
+  <script type="text/babel" src="figures3.jsx?v=8"></script>
+  <script type="text/babel" src="figures4.jsx?v=8"></script>
+  <script type="text/babel" data-presets="react" src="code.jsx?v=8"></script>
+  <script type="text/babel" data-presets="react" src="code2.jsx?v=8"></script>
+  <script type="text/babel" data-presets="react" src="code3.jsx?v=8"></script>
+  <script type="text/babel" src="pages.jsx?v=8"></script>
+  <script type="text/babel" src="app.jsx?v=8"></script>
 </body>
 </html>

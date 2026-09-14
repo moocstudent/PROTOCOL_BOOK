@@ -6,7 +6,7 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 
 ## Coverage
 
-**8 modules · 27 chapters · 27 live benches · 54 lecture SVGs · 81 code listings**
+**10 modules · 33 chapters · 33 live benches · 66 lecture SVGs · 99 code listings**
 
 | Module | Code | Chapters |
 |---|---|---|
@@ -18,10 +18,12 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 | VI · Radio & LPWAN | RF | BLE & GATT · LoRaWAN & NB-IoT · Zigbee/Thread/Matter · Bluetooth Mesh (managed flooding) |
 | VII · Data Formats & RPC | DT | JSON/CBOR/Protobuf · REST/gRPC/HTTP2 · time (NTP/PTP) |
 | VIII · Engineering the Protocol | EN | retry/idempotency/backpressure · debugging by layer · designing your own protocol |
+| IX · Project: A National Parking-Gate Platform | GATE | capacity plan & four-tier architecture (Netty MQTT access · Redis routes · Spring Cloud · Vue H5) · the Netty access tier & the reconnect storm · the open-gate command end to end |
+| X · Project: Word Battles for a Million Players | PK | architecture, capacity & matchmaking · the battle protocol: Protobuf frames, server authority, fair timing · Android & iOS clients: heartbeats, battery, background & push |
 
 ## The benches run real algorithms
 
-Nothing is a canned figure. The CRC bench runs real CRC-16/MODBUS, CRC-16/CCITT, CRC-8/MAXIM, Fletcher-16 and CRC-32 and Monte-Carlos thousands of corruptions of each class; the UART bench computes actual mid-bit sampling instants against a mismatched clock; the LoRa bench uses the Semtech time-on-air formula; the Modbus bench assembles frames byte by byte and recomputes the CRC live; the MQTT bench implements the real topic-matching rules and QoS packet flows; the encoding bench encodes JSON/CBOR/MessagePack/Protobuf with real encoders and counts the bytes. All randomness is seeded and reproducible.
+Nothing is a canned figure. The CRC bench runs real CRC-16/MODBUS, CRC-16/CCITT, CRC-8/MAXIM, Fletcher-16 and CRC-32 and Monte-Carlos thousands of corruptions of each class; the UART bench computes actual mid-bit sampling instants against a mismatched clock; the LoRa bench uses the Semtech time-on-air formula; the Modbus bench assembles frames byte by byte and recomputes the CRC live; the MQTT bench implements the real topic-matching rules and QoS packet flows; the encoding bench encodes JSON/CBOR/MessagePack/Protobuf with real encoders and counts the bytes. The project benches simulate the reconnect storm after an access node dies (a cohort model with client timeouts, wasted handshakes and deadline-aware admission control), ten thousand barrier exits across four reliability levels, a matchmaking pool that actually runs, four thousand head-to-head questions under four judging strategies, and heartbeat intervals against NAT idle timeouts and radio energy. All randomness is seeded and reproducible.
 
 ## Run it
 
@@ -35,10 +37,10 @@ Then open http://localhost:5810. Launch config name: `protocol-book`.
 
 - `index.html` — loads everything, `?v=` busts the Babel cache on release
 - `i18n.jsx` — bilingual UI strings + language state
-- `data.jsx` — curriculum metadata (8 modules / 24 chapters)
-- `viz.jsx` … `viz4.jsx` — the 24 interactive benches + shared helpers + `<Viz>` registry
-- `figures.jsx` … `figures3.jsx` — 48 theme-aware lecture SVGs + `<Figure>`
-- `code.jsx`, `code2.jsx` — the Python/Java/C listings + `<CodeLab>` with syntax highlighting and copy
+- `data.jsx` — curriculum metadata (10 modules / 33 chapters; a module's `arch` figure shows on its page)
+- `viz.jsx` … `viz6.jsx` — the 33 interactive benches + shared helpers + `<Viz>` registry (viz5/viz6 = the two projects)
+- `figures.jsx` … `figures4.jsx` — 66 theme-aware lecture SVGs + `<Figure>`
+- `code.jsx`, `code2.jsx`, `code3.jsx` — the listings (Python/Java/C, plus YAML, Vue, Kotlin, Swift and Lua for the projects) + `<CodeLab>` with syntax highlighting and copy
 - `pages.jsx` — Home / Module / Chapter / About
 - `app.jsx` — router, theme, language, progress
 - `content/pr<N>.<lang>.md` — the "解释 / explanation" notes for each chapter

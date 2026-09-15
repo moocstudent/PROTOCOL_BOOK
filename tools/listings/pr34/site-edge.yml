@@ -1,0 +1,102 @@
+# site-edge.yml — the services that keep one warehouse running with no WAN.
+# Runs on the edge servers in the building's server room. Shown as one compose
+# file for reading; production spreads it over three nodes (k3s or Swarm).
+name: wh-sz01-edge
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: "50m", max-file: "5" }
+
+services:
+  broker:                        # every site protocol meets here: VDA 5050, Sparkplug B, alarms
+    <<: *service
+    image: emqx/emqx:5.8
+    ports: ["1883:1883", "8883:8883"]
+    environment:
+      EMQX_NODE__NAME: emqx@broker
+    volumes: ["emqx-data:/opt/emqx/data"]
+
+  fleet-manager:                 # VDA 5050 master control: orders, node reservations, traffic
+    <<: *service
+    image: registry.example.com/wh/fleet-manager:2.4.1
+    depends_on: [broker]
+    environment:
+      MQTT_URL: tcp://broker:1883
+      VDA_INTERFACE: uagv
+      VDA_MAJOR_VERSION: v2
+      SITE_GRAPH: /maps/sz01-graph.json
+    volumes: ["./maps:/maps:ro"]
+
+  wcs:                           # sortation and conveyor control; OPC UA to the PLCs
+    <<: *service
+    image: registry.example.com/wh/wcs:3.1.0
+    depends_on: [broker]
+    environment:
+      SPRING_PROFILES_ACTIVE: edge
+      OPCUA_SORTER_ENDPOINT: opc.tcp://sorter-plc-01:4840
+      SORT_PLAN_SOURCE: https://wms.example.com/api/v1/sort-plans   # pulled while the WAN is up, cached here
+      SORT_PLAN_PUSH_TO_PLC: "true"                                  # the PLC keeps its own copy as well
+      WORK_QUEUE_PREFETCH_HOURS: "2"
+    volumes: ["wcs-cache:/var/lib/wcs"]
+
+  chirpstack:                    # LoRaWAN network server for the cold-room sensors
+    <<: *service
+    image: chirpstack/chirpstack:4
+    command: -c /etc/chirpstack
+    depends_on: [postgres, redis, broker]
+    volumes: ["./chirpstack:/etc/chirpstack:ro"]
+
+  gateway-bridge:                # packet forwarder UDP from the LoRaWAN gateways → MQTT
+    <<: *service
+    image: chirpstack/chirpstack-gateway-bridge:4
+    ports: ["1700:1700/udp"]
+    volumes: ["./gateway-bridge:/etc/chirpstack-gateway-bridge:ro"]
+
+  sparkplug-host:                # primary host application: STATE, seq tracking, site history
+    <<: *service
+    image: registry.example.com/wh/sparkplug-host:1.6.0
+    depends_on: [broker, timescale]
+    environment:
+      SPARKPLUG_HOST_ID: wh-sz01-host
+      MQTT_URL: tcp://broker:1883
+
+  alarm-service:                 # cold-room excursions → sirens and the on-site SMS modem; chat apps when online
+    <<: *service
+    image: registry.example.com/wh/alarm-service:1.2.0
+    depends_on: [broker]
+
+  cloud-bridge:                  # the ONLY path to the cloud: forwards selected topics, queues on disk offline
+    <<: *service
+    image: emqx/nanomq               # pin a version in production
+    depends_on: [broker]
+    volumes: ["./bridge/nanomq.conf:/etc/nanomq.conf:ro", "bridge-queue:/var/lib/nanomq"]
+
+  postgres:
+    <<: *service
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD_FILE: /run/secrets/pg_password }
+    secrets: [pg_password]
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+
+  redis:
+    <<: *service
+    image: redis:7
+
+  timescale:                     # 30 days of site history that no outage can interrupt
+    <<: *service
+    image: timescale/timescaledb:2.17.2-pg16
+    environment: { POSTGRES_PASSWORD_FILE: /run/secrets/pg_password }
+    secrets: [pg_password]
+    volumes: ["ts-data:/var/lib/postgresql/data"]
+
+  ntp:                           # one time source for AMRs, PLCs, gateways and logs
+    <<: *service
+    image: cturra/ntp
+    ports: ["123:123/udp"]
+
+secrets:
+  pg_password: { file: ./secrets/pg_password.txt }
+
+volumes: { emqx-data: {}, wcs-cache: {}, pg-data: {}, ts-data: {}, bridge-queue: {} }

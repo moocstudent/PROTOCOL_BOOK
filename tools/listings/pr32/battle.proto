@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package pk.battle.v1;
+
+option java_package = "com.example.pk.proto";
+option java_multiple_files = true;
+
+// Every binary WebSocket frame carries exactly one Envelope.
+message Envelope {
+  uint32 seq = 1;              // server → client: room sequence, starts at 1
+  uint32 ack = 2;              // highest seq the sender has processed
+  MsgType type = 3;
+  int64 server_ts = 4;         // server clock in ms, set only on server → client frames
+
+  oneof body {
+    Question question = 10;
+    Answer answer = 11;
+    RoundResult round_result = 12;
+    Resume resume = 13;
+    Snapshot snapshot = 14;
+    MatchFound match_found = 15;
+    Ping ping = 16;
+  }
+  // Field numbers are forever: never reuse one. New messages take 17, 18 …
+  // and old clients simply skip fields they do not know.
+}
+
+enum MsgType {
+  MSG_TYPE_UNSPECIFIED = 0;
+  QUESTION = 1;
+  ANSWER = 2;
+  ROUND_RESULT = 3;
+  RESUME = 4;
+  SNAPSHOT = 5;
+  MATCH_FOUND = 6;
+  PING = 7;
+}
+
+message Question {
+  string room_id = 1;
+  uint32 q_index = 2;            // 1 … 10
+  string word = 3;
+  repeated string choices = 4;   // four definitions, shuffled per room
+  uint32 deadline_ms = 5;        // relative to this envelope's server_ts, normally 10000
+  string audio_url = 6;          // on the CDN, preloaded during the countdown
+  // no correct_choice here: the answer leaves the server only in RoundResult
+}
+
+message Answer {
+  uint32 q_index = 1;
+  uint32 choice = 2;             // 0 … 3
+  uint32 client_elapsed_ms = 3;  // a claim, checked against the server's own observation
+}
+
+message RoundResult {
+  uint32 q_index = 1;
+  uint32 correct_choice = 2;     // revealed only now
+  repeated PlayerScore scores = 3;
+}
+
+message PlayerScore {
+  string user_id = 1;
+  bool correct = 2;
+  uint32 judged_elapsed_ms = 3;
+  uint32 points = 4;
+  uint32 total = 5;
+}
+
+message Resume {
+  string room_id = 1;
+  uint32 last_seq = 2;           // the last server seq this client processed
+}
+
+message Snapshot {
+  string room_id = 1;
+  uint32 q_index = 2;
+  uint32 remaining_ms = 3;
+  repeated PlayerScore scores = 4;
+  Question current = 5;
+}
+
+message MatchFound {
+  string room_id = 1;
+  string opponent_name = 2;
+  uint32 opponent_rating = 3;
+  bool bot = 4;
+}
+
+message Ping {
+  int64 client_ts = 1;
+}

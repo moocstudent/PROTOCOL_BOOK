@@ -1,0 +1,35 @@
+{
+  "headerId": 4721,
+  "timestamp": "2026-09-14T08:15:04.120Z",
+  "version": "2.0.0",
+  "manufacturer": "AcmeRobotics",
+  "serialNumber": "AMR-0137",
+  "orderId": "wave-0914-0412-t88",
+  "orderUpdateId": 7,
+  "nodes": [
+    { "nodeId": "n1204", "sequenceId": 14, "released": true,
+      "nodePosition": { "x": 42.0, "y": 18.0, "mapId": "sz01-L1", "allowedDeviationXY": 0.1 }, "actions": [] },
+    { "nodeId": "n1205", "sequenceId": 16, "released": true,
+      "nodePosition": { "x": 43.5, "y": 18.0, "mapId": "sz01-L1" }, "actions": [] },
+    { "nodeId": "n1206", "sequenceId": 18, "released": true,
+      "nodePosition": { "x": 45.0, "y": 18.0, "mapId": "sz01-L1" }, "actions": [] },
+    { "nodeId": "n1306", "sequenceId": 20, "released": false,
+      "nodePosition": { "x": 45.0, "y": 19.5, "mapId": "sz01-L1" }, "actions": [] },
+    { "nodeId": "n1406", "sequenceId": 22, "released": false,
+      "nodePosition": { "x": 45.0, "y": 21.0, "mapId": "sz01-L1" },
+      "actions": [
+        { "actionId": "lift-t88", "actionType": "pick", "blockingType": "HARD",
+          "actionParameters": [ { "key": "stationType", "value": "shelf" } ] }
+      ] }
+  ],
+  "edges": [
+    { "edgeId": "e1204-1205", "sequenceId": 15, "released": true,
+      "startNodeId": "n1204", "endNodeId": "n1205", "maxSpeed": 1.5, "actions": [] },
+    { "edgeId": "e1205-1206", "sequenceId": 17, "released": true,
+      "startNodeId": "n1205", "endNodeId": "n1206", "maxSpeed": 1.5, "actions": [] },
+    { "edgeId": "e1206-1306", "sequenceId": 19, "released": false,
+      "startNodeId": "n1206", "endNodeId": "n1306", "maxSpeed": 1.0, "actions": [] },
+    { "edgeId": "e1306-1406", "sequenceId": 21, "released": false,
+      "startNodeId": "n1306", "endNodeId": "n1406", "maxSpeed": 0.5, "actions": [] }
+  ]
+}

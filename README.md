@@ -6,7 +6,7 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 
 ## Coverage
 
-**10 modules · 33 chapters · 33 live benches · 66 lecture SVGs · 99 code listings**
+**11 modules · 36 chapters · 36 live benches · 72 lecture SVGs · 109 code listings**
 
 | Module | Code | Chapters |
 |---|---|---|
@@ -20,10 +20,11 @@ Built in the MATH_BOOK / PM_BOOK design system: React 18 UMD + Babel standalone 
 | VIII · Engineering the Protocol | EN | retry/idempotency/backpressure · debugging by layer · designing your own protocol |
 | IX · Project: A National Parking-Gate Platform | GATE | capacity plan & four-tier architecture (Netty MQTT access · Redis routes · Spring Cloud · Vue H5) · the Netty access tier & the reconnect storm · the open-gate command end to end |
 | X · Project: Word Battles for a Million Players | PK | architecture, capacity & matchmaking · the battle protocol: Protobuf frames, server authority, fair timing · Android & iOS clients: heartbeats, battery, background & push |
+| XI · Project: A Smart-Warehouse IoT System | WH | the protocol map & where each control loop closes (VDA 5050 · OPC UA · LLRP · LoRaWAN · Sparkplug B · Spring Cloud WMS) · dispatching AMRs with VDA 5050: the released base & traffic control · edge gateways: Sparkplug B, report by exception & store-and-forward |
 
 ## The benches run real algorithms
 
-Nothing is a canned figure. The CRC bench runs real CRC-16/MODBUS, CRC-16/CCITT, CRC-8/MAXIM, Fletcher-16 and CRC-32 and Monte-Carlos thousands of corruptions of each class; the UART bench computes actual mid-bit sampling instants against a mismatched clock; the LoRa bench uses the Semtech time-on-air formula; the Modbus bench assembles frames byte by byte and recomputes the CRC live; the MQTT bench implements the real topic-matching rules and QoS packet flows; the encoding bench encodes JSON/CBOR/MessagePack/Protobuf with real encoders and counts the bytes. The project benches simulate the reconnect storm after an access node dies (a cohort model with client timeouts, wasted handshakes and deadline-aware admission control), ten thousand barrier exits across four reliability levels, a matchmaking pool that actually runs, four thousand head-to-head questions under four judging strategies, and heartbeat intervals against NAT idle timeouts and radio energy. All randomness is seeded and reproducible.
+Nothing is a canned figure. The CRC bench runs real CRC-16/MODBUS, CRC-16/CCITT, CRC-8/MAXIM, Fletcher-16 and CRC-32 and Monte-Carlos thousands of corruptions of each class; the UART bench computes actual mid-bit sampling instants against a mismatched clock; the LoRa bench uses the Semtech time-on-air formula; the Modbus bench assembles frames byte by byte and recomputes the CRC live; the MQTT bench implements the real topic-matching rules and QoS packet flows; the encoding bench encodes JSON/CBOR/MessagePack/Protobuf with real encoders and counts the bytes. The project benches simulate the reconnect storm after an access node dies (a cohort model with client timeouts, wasted handshakes and deadline-aware admission control), ten thousand barrier exits across four reliability levels, a matchmaking pool that actually runs, four thousand head-to-head questions under four judging strategies, and heartbeat intervals against NAT idle timeouts and radio energy. The smart-warehouse benches place seven control loops on the robot, the PLC, the site edge or the cloud, sample every leg of each loop to judge its P99 against the deadline and turn WAN availability into minutes of stopped operations; run a VDA 5050 released-base Monte Carlo over Wi-Fi roaming, TCP retransmissions and node reservations; and drive report-by-exception over a simulated cold-room signal while encoding a real Sparkplug B DDATA byte by byte. All randomness is seeded and reproducible.
 
 ## Run it
 
@@ -37,10 +38,11 @@ Then open http://localhost:5810. Launch config name: `protocol-book`.
 
 - `index.html` — loads everything, `?v=` busts the Babel cache on release
 - `i18n.jsx` — bilingual UI strings + language state
-- `data.jsx` — curriculum metadata (10 modules / 33 chapters; a module's `arch` figure shows on its page)
-- `viz.jsx` … `viz6.jsx` — the 33 interactive benches + shared helpers + `<Viz>` registry (viz5/viz6 = the two projects)
-- `figures.jsx` … `figures4.jsx` — 66 theme-aware lecture SVGs + `<Figure>`
-- `code.jsx`, `code2.jsx`, `code3.jsx` — the listings (Python/Java/C, plus YAML, Vue, Kotlin, Swift and Lua for the projects) + `<CodeLab>` with syntax highlighting and copy
+- `data.jsx` — curriculum metadata (11 modules / 36 chapters; a module's `arch` figure shows on its page)
+- `viz.jsx` … `viz7.jsx` — the 36 interactive benches + shared helpers + `<Viz>` registry (viz5/viz6/viz7 = the three projects)
+- `figures.jsx` … `figures5.jsx` — 72 theme-aware lecture SVGs + `<Figure>`
+- `code.jsx`, `code2.jsx`, `code3.jsx` — the listings (Python/Java/C, plus Go, YAML, Vue, Kotlin, Swift, Lua and IEC 61131-3 Structured Text where a chapter needs them) + `<CodeLab>` with syntax highlighting and copy
+- `tools/build_code3.py`, `tools/listings/` — the project chapters' listings kept as real source files; `code3.jsx` is generated from them with `python tools/build_code3.py`
 - `pages.jsx` — Home / Module / Chapter / About
 - `app.jsx` — router, theme, language, progress
 - `content/pr<N>.<lang>.md` — the "解释 / explanation" notes for each chapter

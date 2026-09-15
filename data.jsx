@@ -102,6 +102,15 @@ const MODULES = [
       en: "The second project is the real-time word battle inside an English-learning app: two players matched by word list and rank see the same question at the same moment — one word and four definitions — with ten seconds per question; a correct answer scores more the faster it arrives, and ten questions decide the match. The clients are Android (Kotlin) and iOS (Swift); the backend is again Spring Boot and Spring Cloud. Size it for an evening peak of one million players online with 40% of them mid-match: 200,000 rooms running at once, 200,000 battle messages a second, plus a heartbeat on each of the million long-lived connections. Compared with the parking project the difficulty moves from the number of connections to time: matchmaking trades waiting against skill gap, judging must be fair between two people on very different networks, and the mobile client must keep one connection alive between carrier NAT, the battery and the background limits of iOS and Android. Chapter one lays out architecture and capacity — a Netty WebSocket connection gateway, a battle service with room affinity, Redis matchmaking pools and leaderboards, RocketMQ settlement — plus a matchmaking simulation that changes with the time of day. Chapter two designs the battle protocol: a Protobuf envelope inside binary WebSocket frames, server-authoritative judging, RTT compensation that takes the network out of the stopwatch and the cheating margin it opens, and resuming a match by sequence number after a drop. Chapter three writes the clients: the race between heartbeat interval and NAT idle timeout, what one heartbeat really costs on a cellular radio, what happens to the connection when the app goes to the background and how offline push fills the gap, and fast reconnection when the phone switches between Wi-Fi and 4G.",
     },
   },
+  {
+    id: "w11", code: "WH", accent: "primary", level: 3, arch: "pr34-arch",
+    zh: "实战三:智能仓储 IoT 系统", en: "Project III: A Smart-Warehouse IoT System",
+    tagline: { zh: "三百台机器人、一条分拣线、四千个数据点——断网那一刻,它们一个都不能停。", en: "Three hundred robots, a sortation line and four thousand data points — and not one of them may stop when the internet does." },
+    description: {
+      zh: "第三个项目是一座六万平方米的电商履约仓:300 台 AMR 在 Wi-Fi 6 下搬运货架,一条分拣线每小时处理 12,000 个包裹、由 12 台扫码器决定 240 个格口,24 个月台门装着 RFID 通道,三间冷库里有 400 个 LoRaWAN 温度传感器,输送线和 PLC 上还有 4,000 个数据点经 6 台边缘网关上送。和前两个项目不同,这里没有一个协议能包打天下:AMR 与调度系统说 VDA 5050(跑在 MQTT 上的行业调度标准),PLC 说 OPC UA 或 Modbus TCP,传感器说 LoRaWAN 和 BLE,月台读写器说 LLRP,边缘到平台说 Sparkplug B,而云上的仓库管理系统依然是 Spring Boot 与 Spring Cloud。这一模块真正的主题是「断网也不能停」:广域网每月 99.5% 可用听起来不错,折算下来是每月 216 分钟——如果分拣决策、交通管制或月台核验放在云上,这 216 分钟里整座仓库就停摆。第一章画出协议地图,并逐条决定每个控制回路该在设备、PLC、现场边缘还是云上闭环;第二章深入 VDA 5050:话题与 QoS、由节点和边组成的 order、已放行的 base 与未放行的 horizon,以及 Wi-Fi 漫游盲区与节点预约如何一起决定放行多长最合适;第三章讲边缘网关:Sparkplug B 的出生与死亡证书和序号、按变化上报的死区为什么必须大于传感器噪声、别名如何把一条消息压到几十个字节,以及断网几个小时之后数据怎样一条不丢地补回去。",
+      en: "The third project is a 60,000 m² e-commerce fulfilment centre: 300 AMRs moving shelves over Wi-Fi 6, a sortation line handling 12,000 parcels an hour where 12 barcode scanners choose between 240 chutes, RFID portals on 24 dock doors, 400 LoRaWAN temperature sensors in three cold rooms, and 4,000 data points on conveyors and PLCs reaching the platform through six edge gateways. Unlike the first two projects, no single protocol carries the site: AMRs and the fleet manager speak VDA 5050 (the industry's dispatch standard, running over MQTT), PLCs speak OPC UA or Modbus TCP, sensors speak LoRaWAN and BLE, dock readers speak LLRP, the edge speaks Sparkplug B to the platform, and the warehouse management system in the cloud is again Spring Boot and Spring Cloud. The real theme of the module is that the site must not stop when the WAN does: 99.5% monthly availability sounds good until it becomes 216 minutes a month — and if sortation decisions, traffic control or dock verification live in the cloud, the whole building stops for those 216 minutes. Chapter one draws the protocol map and decides, loop by loop, whether each loop closes on the device, in the PLC, on the site edge or in the cloud. Chapter two goes inside VDA 5050: topics and QoS, orders made of nodes and edges, the released base versus the unreleased horizon, and how Wi-Fi roaming blackouts and node reservations together decide how far ahead to release. Chapter three covers the edge gateway: Sparkplug B birth and death certificates and sequence numbers, why a report-by-exception deadband must sit above the sensor's noise, how aliases shrink a message to a few dozen bytes, and how hours of data come back without a gap after an outage.",
+    },
+  },
 ];
 
 const CHAPTERS = [
@@ -815,6 +824,71 @@ const CHAPTERS = [
       { zh: "心跳的真实代价:射频拖尾与服务端负载", en: "The real price of a heartbeat: radio tails and server load" },
       { zh: "自适应心跳与网络切换", en: "Adaptive heartbeats and network switches" },
       { zh: "后台与推送:APNs、FCM 与厂商通道", en: "Background and push: APNs, FCM and vendor channels" },
+    ],
+  },
+
+  /* ============ W11 · WH · 实战三:智能仓储 IoT 系统 ============ */
+  {
+    id: "pr34", code: "WH1", moduleId: "w11", difficulty: 3, hours: 6, prereq: ["pr7", "pr13", "pr17"], viz: "whLoopLab",
+    props: ["协议地图", "控制回路放在哪", "边缘自治", "WAN 可用性", "上行带宽"],
+    title: { zh: "智能仓储 IoT:协议地图与断网也不停的边缘架构", en: "A Smart-Warehouse IoT System: The Protocol Map and an Edge That Outlives the WAN" },
+    summary: {
+      zh: "一座智能仓库里同时跑着五六种协议,但架构上最重要的决定不是选哪个协议,而是每个控制回路在哪里闭环。本章先画出协议地图:AMR 到调度系统是 VDA 5050 over MQTT,分拣线 PLC 到仓库控制系统(WCS)是 OPC UA,冷库传感器经 LoRaWAN 网关进网络服务器,月台 RFID 读写器用 LLRP 上报,输送线数据点经边缘网关以 Sparkplug B 上送,云上的仓库管理系统(WMS)是 Spring Cloud 服务。然后逐个回路算账。AMR 的急停永远在车上,50 毫秒;分拣格口必须在包裹到达分拣口之前决定,预算约 150 毫秒——放在云上要跨两次广域网往返,P99 会超时,放在现场边缘、或者干脆把分拣表下发到 PLC 才稳;交通管制、月台核验、冷库告警放在云上,时延其实都够用,真正的问题是可用性:广域网每月 99.5% 可用,等于每月 216 分钟断网,放在云上的回路就跟着停 216 分钟。最后是带宽:300 台 AMR 每秒各发一条约 2 KB 的状态消息,全部上云光这一项就是 4.8 Mbps 的上行;在边缘闭环、只把汇总和按变化上报的数据送上云,上行能降两个数量级。本章的报文台是一张可以逐行调整的回路布置表:为七个功能选择设备、PLC、边缘或云,调广域网与 Wi-Fi 的 P99、可用性和单次断网时长,看每个回路的 P99 是否满足时限、每月作业停摆和告警失明各多少分钟、上行要多少带宽。",
+      en: "A smart warehouse runs five or six protocols at once, yet the most important architectural decision is not which protocol to use but where each control loop closes. The chapter first draws the protocol map: AMR to fleet manager is VDA 5050 over MQTT, sortation PLC to the warehouse control system (WCS) is OPC UA, cold-room sensors reach a network server through LoRaWAN gateways, dock-door RFID readers report over LLRP, conveyor data points reach the platform through edge gateways speaking Sparkplug B, and the warehouse management system (WMS) in the cloud is a set of Spring Cloud services. Then it does the sums loop by loop. An AMR's emergency stop lives on the robot, 50 ms. A sortation divert must be decided before the parcel reaches the chute, a budget of about 150 ms — from the cloud that is two WAN round trips and the P99 misses, so it belongs on the site edge or, better still, in a sort plan downloaded to the PLC. Traffic control, dock verification and cold-room alarms are fast enough from the cloud; the real problem is availability: a WAN that is 99.5% available is down 216 minutes a month, and every loop placed in the cloud stops for those minutes. Finally, bandwidth: 300 AMRs each sending a state message of about 2 KB a second add up to 4.8 Mbps of uplink on their own if everything goes to the cloud; close the loops at the edge and send only summaries and report-by-exception data, and the uplink falls by two orders of magnitude. The bench is a loop-placement table you can change row by row: put seven functions on the device, the PLC, the edge or the cloud, set the WAN and Wi-Fi P99, availability and the length of a single outage, and read whether each loop's P99 meets its deadline, how many minutes a month operations stop and alarms go blind, and how much uplink the site needs.",
+    },
+    objectives: [
+      { zh: "为 AMR、PLC、传感器、RFID 与云端系统画出协议地图", en: "Draw the protocol map linking AMRs, PLCs, sensors, RFID readers and cloud systems" },
+      { zh: "按时限与断网影响决定每个控制回路在哪里闭环", en: "Decide where each control loop closes from its deadline and its outage impact" },
+      { zh: "把广域网可用性换算成每月停摆分钟,并据此设计边缘自治", en: "Turn WAN availability into minutes of stopped operations a month and design edge autonomy from it" },
+      { zh: "估算边缘闭环前后的上行带宽差距", en: "Estimate the uplink before and after closing loops at the edge" },
+    ],
+    outline: [
+      { zh: "场景:一座六万平方米的履约仓里有哪些设备与协议", en: "The site: which devices and protocols a 60,000 m² fulfilment centre runs" },
+      { zh: "协议地图:VDA 5050、OPC UA、LoRaWAN、LLRP、Sparkplug B", en: "The protocol map: VDA 5050, OPC UA, LoRaWAN, LLRP, Sparkplug B" },
+      { zh: "控制回路的时限与闭环位置", en: "Loop deadlines and where each loop closes" },
+      { zh: "断网预算:可用性、边缘自治与上行带宽", en: "The outage budget: availability, edge autonomy and uplink" },
+    ],
+  },
+  {
+    id: "pr35", code: "WH2", moduleId: "w11", difficulty: 3, hours: 7, prereq: ["pr11", "pr14", "pr34"], viz: "vdaLab",
+    props: ["VDA 5050 话题与 QoS", "order / state / connection", "base 与 horizon", "节点预约", "Wi-Fi 漫游盲区"],
+    title: { zh: "AMR 调度:VDA 5050 over MQTT、放行 base 与交通管制", en: "Dispatching AMRs: VDA 5050 over MQTT, the Released Base and Traffic Control" },
+    summary: {
+      zh: "300 台 AMR 的调度,在协议层面几乎都走同一条路:VDA 5050——由德国汽车工业协会(VDA)与德国机械设备制造业联合会(VDMA)共同制定、跑在 MQTT 上的调度接口,让不同厂商的机器人听同一个调度系统指挥。本章把它拆开。主题是「接口名/主版本/厂商/序列号/话题」,话题只有六个:order(调度系统下发任务)、instantActions(立即动作,比如暂停与恢复)、state(机器人上报状态)、visualization(高频位置,给看板用)、connection(在线状态,带遗嘱与保留消息)和 factsheet(能力说明)。order 由节点和边串成,节点的序号是偶数、边是奇数;最关键的字段是 released:已放行的部分叫 base,机器人可以开过去,未放行的部分叫 horizon,只是让机器人提前知道大概会往哪走。机器人前进时,调度系统用递增的 orderUpdateId 一段一段地延长 base,延长之前先在预约表里锁住节点,保证两台车不会同时进入同一个路口。于是出现了本章的核心取舍:base 放得太短,车开到 base 尽头时下一次放行还没到——而每一次放行都依赖一条 state 穿过 Wi-Fi 到达调度系统、再有一条 order 更新穿回来,漫游盲区、TCP 重传和 1 Hz 的上报周期都会让它迟到,车就停下;base 放得太长,每台车提前锁住太多节点,别的车在路口等得更久。报文台对一台机器人的数千次节点通过做蒙特卡洛,并把车队规模折算成预约冲突概率:调整放行长度、state 上报频率、是否到达节点即时上报、Wi-Fi 重传率与漫游中断时长,看车队每小时任务数、效率、每车每小时停车次数,以及损失的时间里有多少来自通信、多少来自预约冲突。",
+      en: "Dispatching 300 AMRs follows almost one path at the protocol level: VDA 5050 — the dispatch interface defined by the German automotive industry association (VDA) together with the German machinery association (VDMA), running over MQTT so that robots from different vendors take orders from one fleet manager. The chapter takes it apart. Topics follow interfaceName/majorVersion/manufacturer/serialNumber/topic, and there are only six: order (the fleet manager assigns work), instantActions (immediate actions such as pause and resume), state (the robot reports), visualization (high-rate position for dashboards), connection (online status, with a last will and a retained message) and factsheet (capabilities). An order is a chain of nodes and edges — nodes carry even sequence ids, edges odd — and the decisive field is released: the released part is the base, which the robot may drive; the unreleased part is the horizon, which only tells the robot where it is likely to go. As the robot advances, the fleet manager extends the base piece by piece with an increasing orderUpdateId, and before each extension it locks the nodes in a reservation table so that two robots never enter the same intersection. That creates the chapter's central trade. Release too short a base and the robot reaches its end before the next release arrives — every release depends on a state message crossing Wi-Fi to the fleet manager and an order update crossing back, and roaming blackouts, TCP retransmissions and a 1 Hz state period all make it late — so the robot stops. Release too long a base and every robot locks too many nodes ahead, so others wait longer at intersections. The bench runs a Monte Carlo over thousands of node passes by one robot and turns the fleet size into a reservation-conflict probability: change the release length, the state rate, whether state is sent on reaching a node, the Wi-Fi retransmission rate and the roaming blackout, and read fleet tasks per hour, efficiency, stops per robot-hour, and how much of the lost time comes from communication and how much from reservation conflicts.",
+    },
+    objectives: [
+      { zh: "说清 VDA 5050 的六个话题、主题结构与各自的 QoS", en: "Explain VDA 5050's six topics, its topic structure and the QoS of each" },
+      { zh: "读写一个同时包含 base 与 horizon 的 order,并正确使用 orderUpdateId", en: "Read and write an order with both a base and a horizon, and use orderUpdateId correctly" },
+      { zh: "用节点预约实现交通管制,并解释放行长度的取舍", en: "Implement traffic control with node reservations and explain the release-length trade" },
+      { zh: "定位 Wi-Fi 漫游、TCP 重传与上报周期对停车次数的影响", en: "Trace how Wi-Fi roaming, TCP retransmission and the state period cause stops" },
+    ],
+    outline: [
+      { zh: "VDA 5050:为什么需要一个跨厂商的调度接口", en: "VDA 5050: why a vendor-neutral dispatch interface exists" },
+      { zh: "六个话题、QoS 与 connection 的遗嘱", en: "Six topics, QoS and the connection topic's last will" },
+      { zh: "order 的节点与边:base、horizon 与 orderUpdateId", en: "Orders as nodes and edges: base, horizon and orderUpdateId" },
+      { zh: "交通管制:节点预约、放行长度与 Wi-Fi", en: "Traffic control: node reservations, release length and Wi-Fi" },
+    ],
+  },
+  {
+    id: "pr36", code: "WH3", moduleId: "w11", difficulty: 3, hours: 6, prereq: ["pr19", "pr22", "pr34"], viz: "edgeLab",
+    props: ["Sparkplug B 会话", "NBIRTH / NDEATH 与 bdSeq", "seq 与 Rebirth", "死区与噪声", "存储转发与回放"],
+    title: { zh: "边缘网关与传感:Sparkplug B、按变化上报与断网存储转发", en: "Edge Gateways and Sensors: Sparkplug B, Report by Exception and Store-and-Forward" },
+    summary: {
+      zh: "边缘网关是智能仓库里最不起眼、却最决定数据质量的一层。输送线 PLC 和冷库里有 4,000 个数据点,如果每秒轮询一次、每次都上报,就是每秒 4,000 条消息;真实系统用的是 Sparkplug B——Eclipse 基金会在 MQTT 之上定义的工业数据规范。本章讲它的三件事。第一是会话:主题统一为「spBv1.0/组/消息类型/边缘节点/设备」,边缘节点上线先发出生证书 NBIRTH,列出全部指标、类型和别名,同时把死亡证书 NDEATH 作为遗嘱交给 broker,两者用 bdSeq 配对;之后的每条 NDATA、DDATA 都带一个在 0–255 之间循环的 seq,主机应用发现跳号就下发 Rebirth,要求边缘节点重新出生——这就是 Sparkplug 能在 QoS 0 上保持状态一致的原因。第二是按变化上报:值的变化超过死区才发,再加一个最长间隔的心跳;但死区如果小于传感器噪声,按变化上报就退化成对噪声的轮询——报文台里噪声 0.05 °C、死区 0.1 °C 时,每个点每小时仍要报 665 次,死区提到 0.2 °C 就降到 73 次,而平均误差只从 0.04 °C 升到 0.06 °C;用别名代替指标名,每条 MQTT 消息从 87 字节降到 70 字节。第三是断网:主机应用在 STATE 主题上宣布自己是否在线,边缘节点发现主机离线就把数据写进本地缓冲,恢复后先重新出生,再把标记为 is_historical 的数据限速回放。死区同时决定了缓冲能撑多久:同样 256 MB,死区 0.2 °C 能扛过半天以上的断网,每秒轮询一次则十几分钟就满。报文台用接近真实的信号(压缩机周期、漂移与测量噪声)跑出上报次数和误差,再按点位数折算上行带宽、缓冲占用、丢失时长与回放追平时间。",
+      en: "The edge gateway is the least glamorous layer of a smart warehouse and the one that most decides data quality. The conveyor PLCs and cold rooms hold 4,000 data points; poll each once a second and publish every reading and that is 4,000 messages a second. Real systems use Sparkplug B, the Eclipse Foundation's specification for industrial data on MQTT, and the chapter covers three things about it. First, the session: topics follow spBv1.0/group/messageType/edgeNode/device; an edge node coming online first publishes a birth certificate, NBIRTH, listing every metric with its type and alias, and hands its death certificate, NDEATH, to the broker as its last will, the two paired by bdSeq; every NDATA or DDATA after that carries a seq cycling from 0 to 255, and when the host application sees a gap it sends a Rebirth command — which is how Sparkplug keeps state consistent over QoS 0. Second, report by exception: publish only when a value moves more than the deadband, plus a heartbeat at a maximum interval. But a deadband below the sensor's noise turns report-by-exception into polling of the noise: on the bench, with 0.05 °C of noise and a 0.1 °C deadband each point still reports 665 times an hour, while a 0.2 °C deadband brings it to 73 and the mean error rises only from 0.04 °C to 0.06 °C; aliases instead of metric names shrink each MQTT message from 87 bytes to 70. Third, outages: the host application announces on its STATE topic whether it is online; when an edge node sees the host offline it writes data to a local buffer, and on recovery it re-births first and then replays the history, flagged is_historical, at a limited rate. The deadband also decides how long the buffer lasts: with the same 256 MB, a 0.2 °C deadband rides out more than half a day without the WAN, while one-second polling fills it in about a quarter of an hour. The bench generates realistic signals (a compressor cycle, drift and measurement noise) to count reports and error, then scales by the number of points to uplink, buffer use, lost time and replay catch-up.",
+    },
+    objectives: [
+      { zh: "描述 Sparkplug B 的主题、出生与死亡证书,以及 seq 与 bdSeq 的作用", en: "Describe Sparkplug B's topics, birth and death certificates, and what seq and bdSeq do" },
+      { zh: "按传感器噪声选择死区与心跳间隔,并量化误差代价", en: "Choose a deadband and heartbeat from the sensor's noise and quantify the error they cost" },
+      { zh: "用别名与批量把每条上报压到几十个字节", en: "Shrink each report to a few dozen bytes with aliases and batching" },
+      { zh: "设计由 STATE 驱动的存储转发与限速回放", en: "Design STATE-driven store-and-forward with rate-limited replay" },
+    ],
+    outline: [
+      { zh: "Sparkplug B:MQTT 上的工业数据约定", en: "Sparkplug B: an industrial data convention on MQTT" },
+      { zh: "会话:NBIRTH、NDEATH、bdSeq、seq 与 Rebirth", en: "The session: NBIRTH, NDEATH, bdSeq, seq and Rebirth" },
+      { zh: "按变化上报:死区、噪声与载荷字节", en: "Report by exception: deadband, noise and payload bytes" },
+      { zh: "断网:主机 STATE、本地缓冲与历史回放", en: "Outages: host STATE, the local buffer and historical replay" },
     ],
   },
 ];

@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------
+# pk-gateway — HTTP APIs for the apps (login, word lists, match,
+# leaderboards). NOT the million WebSockets: in production the L4
+# balancer sends wss:// straight to conn-gateway, so this service
+# never holds a long-lived socket.
+# ---------------------------------------------------------------
+server:
+  port: 8080
+
+spring:
+  application:
+    name: pk-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: nacos.internal:8848
+        namespace: pk-prod
+    sentinel:
+      transport:
+        dashboard: sentinel.internal:8858
+      datasource:
+        gw-flow:
+          nacos:
+            server-addr: nacos.internal:8848
+            data-id: pk-gateway-flow-rules   # e.g. /api/v1/match at 6,000 QPS: peak is 5,000 players a second
+            rule-type: gw-flow
+    gateway:
+      routes:
+        - id: match
+          uri: lb://match-service
+          predicates:
+            - Path=/api/v1/match/**
+        - id: books
+          uri: lb://word-service
+          predicates:
+            - Path=/api/v1/books/**
+        - id: rank
+          uri: lb://rank-service
+          predicates:
+            - Path=/api/v1/rank/**
+        # Staging only. A WebSocket through the gateway is convenient for a few
+        # hundred testers and wrong for a million players: every socket would be
+        # held twice and every battle frame would take one more hop.
+        # - id: battle-ws
+        #   uri: lb:ws://conn-gateway
+        #   predicates:
+        #     - Path=/ws
+
+---
+spring:
+  config:
+    activate:
+      on-profile: match
+  application:
+    name: match-service
+  data:
+    redis:
+      cluster:
+        nodes: redis-0.internal:6379,redis-1.internal:6379,redis-2.internal:6379
+
+pk:
+  match:
+    books: [junior, senior, cet4, cet6, kaoyan, ielts]   # six pools, as on the bench
+    initial-window: 50
+    widen-per-second: 50
+    bot-after-ms: 8000
+
+---
+spring:
+  config:
+    activate:
+      on-profile: settle
+  application:
+    name: settle-service
+
+rocketmq:
+  name-server: rocketmq-ns.internal:9876
+  # consumed with @RocketMQMessageListener(topic = "pk-settle", consumerGroup = "pk-settle");
+  # the room id is the idempotency key — a redelivered result must not add points twice

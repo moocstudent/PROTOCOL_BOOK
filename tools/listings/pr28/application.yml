@@ -1,0 +1,84 @@
+# ---------------------------------------------------------------
+# park-gateway — the only door for the driver's H5 page.
+# The Vue build is served by the CDN; only /api/** reaches here.
+# ---------------------------------------------------------------
+server:
+  port: 8080
+
+spring:
+  application:
+    name: park-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: nacos.internal:8848
+        namespace: park-prod
+    gateway:
+      httpclient:
+        connect-timeout: 1000          # ms: fail fast, a driver is waiting at the barrier
+        response-timeout: 3s
+      routes:
+        - id: exit-events              # SSE stream first: it would also match /exits/**
+          uri: lb://notify-service
+          predicates:
+            - Path=/api/v1/exits/*/events
+          metadata:
+            response-timeout: -1       # a negative per-route value disables the global timeout
+        - id: exit-orders
+          uri: lb://order-service
+          predicates:
+            - Path=/api/v1/exits/**
+          filters:
+            - name: RequestRateLimiter # per lane: one broken scanner cannot flood the platform
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 20
+                key-resolver: "#{@laneKeyResolver}"
+        - id: payments
+          uri: lb://payment-service
+          predicates:
+            - Path=/api/v1/pay/**
+
+---
+# ---------------------------------------------------------------
+# park-access — one Netty MQTT access node (profile "access").
+# Devices reach it through the L4 balancer on 8883.
+# ---------------------------------------------------------------
+spring:
+  config:
+    activate:
+      on-profile: access
+  application:
+    name: park-access
+  cloud:
+    nacos:
+      discovery:
+        server-addr: nacos.internal:8848
+        metadata:
+          node-id: ${ACCESS_NODE_ID}   # e.g. node-3: also the RocketMQ tag this node consumes
+          mqtt-port: "8883"
+  data:
+    redis:
+      cluster:
+        nodes: redis-0.internal:6379,redis-1.internal:6379,redis-2.internal:6379
+  lifecycle:
+    timeout-per-shutdown-phase: 120s   # room for a rate-limited drain (128K ÷ 2K/s ≈ 64 s)
+
+rocketmq:
+  name-server: rocketmq-ns.internal:9876
+  producer:
+    group: park-access-producer
+    send-message-timeout: 1000
+
+park:
+  access:
+    node-id: ${ACCESS_NODE_ID}
+    port: 8883
+    keepalive-seconds: 60
+    max-connections: 200000            # the per-node ceiling from the capacity plan
+    max-message-bytes: 4096            # MqttDecoder limit: a bad length is refused, not allocated
+    uplink-topic: park-uplink          # ordered per lane: hash key = laneId
+    downlink-topic: park-downlink      # consumed with tag = node-id
+    control-topic: park-control        # "kick" a stale channel on another node
+    drain-per-second: 2000
+    deregister-grace-millis: 10000
